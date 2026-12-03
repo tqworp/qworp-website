@@ -1,5 +1,5 @@
 // Google sign-in (OpenID Connect, authorization code + PKCE + state + nonce), restricted to one Google account.
-import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -50,8 +50,12 @@ export async function exchange(o: { code: string; verifier: string; clientId: st
 }
 
 /** True only for the one allowed, Google-verified address, with the nonce of this sign-in. */
-export async function allowed(idToken: string, o: { clientId: string; nonce: string; allowedEmail: string }): Promise<boolean> {
-  const { payload } = await jwtVerify(idToken, JWKS, {
+export async function allowed(
+  idToken: string,
+  o: { clientId: string; nonce: string; allowedEmail: string },
+  keys: JWTVerifyGetKey = JWKS, // Google's published keys; a test passes its own
+): Promise<boolean> {
+  const { payload } = await jwtVerify(idToken, keys, {
     issuer: ["https://accounts.google.com", "accounts.google.com"],
     audience: o.clientId,
     algorithms: ["RS256"],

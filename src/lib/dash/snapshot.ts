@@ -1,53 +1,61 @@
-// The snapshot the trading side writes (PR-136 Part B: the website never reaches the VM). Read server-side from the
-// private GCS bucket with a read-only service account (JWT bearer grant, scope devstorage.read_only).
-import { SignJWT, importPKCS8 } from "jose";
+// The snapshot the trading side writes (PR-136 Part B; the website never reaches the VM). Read server-side from the
+// private B2 bucket with a read-only key limited to ops/dashboard/ (S3 API, SigV4). Never sent to the browser as-is:
+// the page renders it on the server.
+import { AwsClient } from "aws4fetch";
+import { SNAPSHOT_KEY } from "./config";
 
 export type Flow = { at: string; type: string; amount: number };
-export type Strategy = { name: string; armed: boolean | null; positions: { symbol: string; size: number }[] };
+export type Position = { symbol: string; size: number };
+export type Strategy = { name: string; armed: boolean | null; note: string; positions: Position[] };
 export type Account = {
   label: string;
-  name: string | null; // personal data: shown only behind the login
+  name: string | null; // personal data: rendered only behind the login
   equity: number | null;
+  wallet_balance: number | null;
   latest_flow: Flow | null;
   deposits: number;
   withdrawals: number;
   transfers_in: number;
   transfers_out: number;
-  realised_pnl: number; // after fees, flows excluded
-  income: Record<string, number>; // referral and fee credits, own line
-  return_since_start: number | null; // time-weighted, flow-adjusted
-  cagr: number | null; // only from 30 days
+  realised_pnl: number;
+  income: Record<string, number>;
+  return_since_start: number | null;
+  cagr: number | null;
   days: number;
+  history_from: string | null;
+  history_note: string | null;
   margin_use: number | null;
+  ledger_updated_at: string | null;
   strategies: Strategy[];
 };
-export type Snapshot = { generated_at: string; accounts: Account[]; total: Omit<Account, "label" | "name" | "strategies" | "latest_flow" | "margin_use"> & { label: string } };
+export type Total = {
+  label: string;
+  equity: number | null;
+  deposits: number;
+  withdrawals: number;
+  transfers_in: number;
+  transfers_out: number;
+  realised_pnl: number;
+  income: Record<string, number>;
+  return_since_start: number | null;
+  cagr: number | null;
+  days: number;
+  history_from: string | null;
+};
+export type Snapshot = { schema: number; generated_at: string; notes: string[]; accounts: Account[]; total: Total };
 
-async function accessToken(keyB64: string): Promise<string> {
-  const sa = JSON.parse(Buffer.from(keyB64, "base64").toString("utf8")) as { client_email: string; private_key: string; token_uri?: string };
-  const now = Math.floor(Date.now() / 1000);
-  const aud = sa.token_uri || "https://oauth2.googleapis.com/token";
-  const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/devstorage.read_only" })
-    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
-    .setIssuer(sa.client_email)
-    .setAudience(aud)
-    .setIssuedAt(now)
-    .setExpirationTime(now + 600)
-    .sign(await importPKCS8(sa.private_key, "RS256"));
-  const r = await fetch(aud, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
-    cache: "no-store",
-  });
-  if (!r.ok) throw new Error(`GCS token HTTP ${r.status}`);
-  return ((await r.json()) as { access_token: string }).access_token;
-}
-
-export async function readSnapshot(o: { bucket: string; object: string; readerKeyB64: string }): Promise<Snapshot> {
-  const tok = await accessToken(o.readerKeyB64);
-  const u = `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(o.bucket)}/o/${encodeURIComponent(o.object)}?alt=media`;
-  const r = await fetch(u, { headers: { authorization: `Bearer ${tok}` }, cache: "no-store" });
+export async function readSnapshot(o: {
+  b2Endpoint: string;
+  b2Region: string;
+  b2Bucket: string;
+  b2KeyId: string;
+  b2AppKey: string;
+}): Promise<Snapshot> {
+  const aws = new AwsClient({ accessKeyId: o.b2KeyId, secretAccessKey: o.b2AppKey, service: "s3", region: o.b2Region });
+  const url = `${o.b2Endpoint.replace(/\/$/, "")}/${encodeURIComponent(o.b2Bucket)}/${SNAPSHOT_KEY}`;
+  const r = await aws.fetch(url, { method: "GET", cache: "no-store" } as RequestInit);
   if (!r.ok) throw new Error(`snapshot HTTP ${r.status}`);
-  return (await r.json()) as Snapshot;
+  const s = (await r.json()) as Snapshot;
+  if (s.schema !== 1 || !Array.isArray(s.accounts)) throw new Error("snapshot schema");
+  return s;
 }

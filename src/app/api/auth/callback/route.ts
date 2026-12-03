@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const [state, nonce, verifier] = (req.cookies.get(LOGIN_COOKIE)?.value || "").split(".");
   const fail = (why: string) => {
     console.warn(`[dashboard] sign-in refused: ${why}`); // never the address typed
-    const r = page('<p>Sign-in refused. <a href="/dashboard">Back</a></p>', 403);
+    const r = new NextResponse("Not Found", { status: 404, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
     r.cookies.delete(LOGIN_COOKIE);
     return r;
   };

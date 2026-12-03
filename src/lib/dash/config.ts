@@ -13,11 +13,15 @@ export const dashConfig = () => ({
   googleClientSecret: need("DASH_GOOGLE_CLIENT_SECRET"),
   allowedEmail: need("DASH_ALLOWED_EMAIL").trim().toLowerCase(), // the founder's one Google account
   sessionSecret: need("DASH_SESSION_SECRET"), // >= 32 random bytes, base64
-  bucket: need("DASH_SNAPSHOT_BUCKET"),
-  object: process.env.DASH_SNAPSHOT_OBJECT || "snapshot.json",
-  readerKeyB64: need("DASH_GCS_READER_KEY_B64"), // service-account JSON (read-only on the bucket), base64
+  // The snapshot: a private Backblaze B2 bucket (S3 API), read with a READ-ONLY key limited to ops/dashboard/.
+  b2Endpoint: need("DASH_B2_ENDPOINT"), // e.g. https://s3.<region>.backblazeb2.com
+  b2Region: need("DASH_B2_REGION"), // e.g. us-west-004
+  b2Bucket: need("DASH_B2_BUCKET"),
+  b2KeyId: need("DASH_B2_KEY_ID"),
+  b2AppKey: need("DASH_B2_APP_KEY"),
 });
 
+export const SNAPSHOT_KEY = "ops/dashboard/snapshot.json";
 export const SESSION_COOKIE = "__Host-qd_session";
 export const LOGIN_COOKIE = "__Host-qd_login";
 export const IDLE_SECONDS = 30 * 60;
