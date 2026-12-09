@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { readSnapshot, type Account, type Snapshot, type Total } from "@/lib/dash/snapshot";
+import { readSnapshot, type Account, type Sleeves, type Snapshot, type Total } from "@/lib/dash/snapshot";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Accounts", robots: { index: false, follow: false, nocache: true } };
@@ -69,6 +69,47 @@ function Row({ a, total }: { a: Account | Total; total?: boolean }) {
         {pct(a.cagr)} <span className="text-xs opacity-60">({a.days} d)</span>
       </td>
     </tr>
+  );
+}
+
+function BySleeve({ s }: { s: Sleeves }) {
+  return (
+    <div className="mt-4">
+      <h4 className="text-xs uppercase opacity-60">By sleeve, realised</h4>
+      <table className="mt-1 w-full text-sm">
+        <thead className="text-left text-xs opacity-60">
+          <tr>
+            <th className="pr-2 font-normal">Sleeve</th>
+            <th className="pr-2 text-right font-normal">P&amp;L</th>
+            <th className="pr-2 text-right font-normal">Trades</th>
+            <th className="text-right font-normal">Won</th>
+          </tr>
+        </thead>
+        <tbody>
+          {s.rows.map((r) => (
+            <tr key={r.name} className="border-t">
+              <td className="py-1 pr-2">{r.name}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{usd(r.realised)}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{r.trades ?? ""}</td>
+              <td className="py-1 text-right tabular-nums">{r.won_pct == null ? "" : `${r.won_pct.toFixed(0)}%`}</td>
+            </tr>
+          ))}
+          <tr className="border-t-2 font-semibold">
+            <td className="py-1 pr-2">Total</td>
+            <td className="py-1 pr-2 text-right tabular-nums">{usd(s.total)}</td>
+            <td />
+            <td />
+          </tr>
+        </tbody>
+      </table>
+      {s.open.map((o) => (
+        <p key={o.name} className="mt-1 text-xs opacity-60">
+          {`Open, not in the total: ${o.name}, premium ${usd(o.premium)}` +
+            (o.pnl_now == null ? "" : `, P&L now ${usd(o.pnl_now)}`) +
+            (o.at ? ` (${o.at.slice(0, 16).replace("T", " ")} UTC)` : "")}
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -142,6 +183,7 @@ export default async function Dashboard() {
                 </li>
               ))}
             </ul>
+            {a.sleeves ? <BySleeve s={a.sleeves} /> : null}
           </section>
         ))}
       </div>

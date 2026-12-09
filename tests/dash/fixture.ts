@@ -12,6 +12,15 @@ export const fixture = {
       return_since_start: -0.09, cagr: null, days: 20, history_from: "2026-10-12T00:00:00+00:00", history_note: null,
       margin_use: 0.4, ledger_updated_at: "2026-11-01T00:00:00+00:00",
       strategies: [{ name: "CORE", armed: true, note: "", positions: [{ symbol: "BTCUSD", size: -1 }] }],
+      sleeves: {
+        rows: [
+          { name: "Daily straddle", realised: -50, trades: 4, won_pct: 50 },
+          { name: "CORE", realised: 20, trades: 1, won_pct: 100 },
+          { name: "Fees", realised: -5, trades: null, won_pct: null },
+        ],
+        total: -35,
+        open: [{ name: "Weekly fly", premium: 12, pnl_now: -3, at: "2026-11-01T00:00:00+00:00" }],
+      },
     },
   ],
   total: {

@@ -75,6 +75,8 @@ describe("signed in", () => {
     expect(r.status).toBe(200);
     const html = await r.text();
     expect(html).toContain(FAKE_NAME); expect(html).toContain("Accounts");
+    expect(html).toContain("By sleeve, realised"); expect(html).toContain("Daily straddle");
+    expect(html).toContain("Open, not in the total: Weekly fly");
     expect(r.headers.get("cache-control")).toContain("no-store");
     expect(r.headers.get("x-robots-tag")).toContain("noindex");
     expect(html).toContain('name="robots" content="noindex');

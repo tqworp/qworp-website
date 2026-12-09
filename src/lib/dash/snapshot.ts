@@ -7,6 +7,10 @@ import { SNAPSHOT_KEY } from "./config";
 export type Flow = { at: string; type: string; amount: number };
 export type Position = { symbol: string; size: number };
 export type Strategy = { name: string; armed: boolean | null; note: string; positions: Position[] };
+// PR-147 go note 2: realised P&L by sleeve from the account's first QWORP trade (rows add up to the account's total).
+export type SleeveRow = { name: string; realised: number; trades: number | null; won_pct: number | null };
+export type SleeveOpen = { name: string; premium: number; pnl_now: number | null; at: string | null };
+export type Sleeves = { rows: SleeveRow[]; total: number; open: SleeveOpen[] };
 export type Account = {
   label: string;
   name: string | null; // personal data: rendered only behind the login
@@ -27,6 +31,7 @@ export type Account = {
   margin_use: number | null;
   ledger_updated_at: string | null;
   strategies: Strategy[];
+  sleeves?: Sleeves | null;
 };
 export type Total = {
   label: string;
