@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
 import { issue } from "@/lib/dash/session";
-import { fixture, FAKE_NAME } from "./fixture";
+import { fixture, FAKE_NAME, panelGrid } from "./fixture";
+import { nonceFor, openPending } from "@/lib/dash/panel";
 
 const PORT = 3999, B2PORT = 3998, BASE = `http://127.0.0.1:${PORT}`;
 const SECRET = Buffer.alloc(48, 3).toString("base64");
@@ -14,10 +15,10 @@ const ENV = {
   DASH_BASE_URL: BASE, DASH_GOOGLE_CLIENT_ID: "fake-client-id-123", DASH_GOOGLE_CLIENT_SECRET: "FAKE-GOOGLE-SECRET-xyz",
   DASH_ALLOWED_EMAIL: "founder@example.com", DASH_SESSION_SECRET: SECRET, DASH_B2_ENDPOINT: `http://127.0.0.1:${B2PORT}`,
   DASH_B2_REGION: "us-west-004", DASH_B2_BUCKET: "fake-bucket-name", DASH_B2_KEY_ID: "FAKEKEYID0001",
-  DASH_B2_APP_KEY: "FAKE-B2-APP-KEY-secret",
+  DASH_B2_APP_KEY: "FAKE-B2-APP-KEY-secret", DASH_PANEL_B2_KEY_ID: "FAKEPANELWRITE01", DASH_PANEL_B2_APP_KEY: "FAKE-PANEL-WRITE-secret",
 };
 const SECRETS = [ENV.DASH_GOOGLE_CLIENT_SECRET, SECRET, ENV.DASH_B2_KEY_ID, ENV.DASH_B2_APP_KEY, ENV.DASH_B2_BUCKET,
-  ENV.DASH_B2_ENDPOINT, "founder@example.com"];
+  ENV.DASH_B2_ENDPOINT, "founder@example.com", ENV.DASH_PANEL_B2_KEY_ID, ENV.DASH_PANEL_B2_APP_KEY];
 let srv: ChildProcess, b2: http.Server, logs = "";
 const b2Requests: { url: string; auth: string }[] = [];
 const now = () => Math.floor(Date.now() / 1000);
@@ -28,6 +29,9 @@ beforeAll(async () => {
     if (req.url === "/fake-bucket-name/ops/dashboard/snapshot.json" && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ...fixture, generated_at: new Date().toISOString() }));
+    } else if (req.url === "/fake-bucket-name/ops/dashboard/panel/grid.json" && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ...panelGrid, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }));
     } else { res.writeHead(403); res.end(); }
   }).listen(B2PORT);
   srv = spawn("npx", ["next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { env: { ...process.env, ...ENV } });
@@ -114,5 +118,54 @@ describe("site-wide", () => {
     for (const q of b2Requests) expect(q.url).not.toContain(encodeURIComponent(FAKE_NAME));
     expect(logs).not.toContain(FAKE_NAME);
     for (const s of SECRETS) expect(logs).not.toContain(s);
+  });
+});
+
+describe("control panel (PR-153 r3)", () => {
+  const post = (path: string, body: Record<string, string>, h: Record<string, string> = {}) =>
+    fetch(BASE + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body),
+      headers: { "content-type": "application/x-www-form-urlencoded", ...h } });
+  it("signed out: the ordinary 404", async () => {
+    const [d, n] = await Promise.all([get("/dashboard/panel"), get("/no-such-page-at-all")]);
+    expect(d.status).toBe(404); expect(strip(await d.text())).toBe(strip(await n.text()));
+  });
+  it("shows every account by every sleeve; on/off only where a template exists; no size field", async () => {
+    const t = now();
+    const r = await get("/dashboard/panel", await sess(t - 60, t - 30));
+    expect(r.status).toBe(200);
+    const html = await r.text();
+    for (const a of ["B_short", "A_long", "A1", "A3"]) expect(html).toContain(a);
+    expect(html).toContain("Weekly fly"); expect(html).toContain("not yet switchable");
+    expect(html.replace(/<!-- -->/g, "")).toContain("Turn on for A3");
+    const inputs = html.match(/<input[^>]*>/g) || [];
+    expect(inputs.every((i) => /type="hidden"/.test(i) && /name="(account|sleeve|on)"/.test(i))).toBe(true);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    for (const s of SECRETS) expect(html).not.toContain(s);
+  });
+  it("a switch needs the session, this site's origin and a switchable sleeve; else the ordinary 404", async () => {
+    const t = now(), c = await sess(t - 60, t - 30), ok = { account: "A3", sleeve: "hand_copy", on: "on" };
+    expect((await post("/api/panel/switch", ok, { origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/switch", ok, { cookie: c, origin: "https://evil.example" })).status).toBe(404);
+    expect((await post("/api/panel/switch", { ...ok, sleeve: "weekly_fly" }, { cookie: c, origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/switch", { ...ok, account: "A9" }, { cookie: c, origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/switch", { ...ok, on: "maybe" }, { cookie: c, origin: BASE })).status).toBe(404);
+  });
+  it("a valid switch starts a fresh Google sign-in whose nonce signs exactly this switch", async () => {
+    const t = now();
+    const r = await post("/api/panel/switch", { account: "A3", sleeve: "hand_copy", on: "on" },
+      { cookie: await sess(t - 60, t - 30), origin: BASE, "x-forwarded-for": "192.0.2.10" });
+    expect(r.status).toBe(303);
+    const loc = new URL(r.headers.get("location") || "");
+    expect(loc.origin).toBe("https://accounts.google.com");
+    const setc = r.headers.get("set-cookie") || "";
+    expect(setc).toMatch(/__Host-qd_switch=/); expect(setc).toMatch(/HttpOnly/i); expect(setc).toMatch(/SameSite=Lax/i);
+    const p = await openPending(SECRET, setc.match(/__Host-qd_switch=([^;]+)/)![1], now());
+    expect(p && { a: p.account, s: p.sleeve, on: p.on }).toEqual({ a: "A3", s: "hand_copy", on: true });
+    expect(loc.searchParams.get("nonce")).toBe(await nonceFor(p!));
+    expect(loc.searchParams.get("state")).toBe(p!.state);
+    expect(loc.searchParams.get("redirect_uri")).toBe(`${BASE}/api/auth/callback`);
+    expect(loc.toString()).not.toContain("hand_copy");                 // the switch rides only inside the nonce
+    expect([...loc.searchParams.keys()].sort()).toEqual(["client_id", "code_challenge", "code_challenge_method", "nonce",
+      "prompt", "redirect_uri", "response_type", "scope", "state"]);
   });
 });

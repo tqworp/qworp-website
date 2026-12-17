@@ -1,0 +1,96 @@
+// PR-153 (r3) control panel. The website never reaches the VM and never decides anything:
+//  - it shows the grid the VM publishes (ops/dashboard/panel/grid.json, read with the dashboard's read-only key);
+//  - a switch is a request object written to ops/panel/requests/<time>_<id>.json with a separate WRITE-ONLY key limited to
+//    that prefix, carrying a fresh Google ID token whose nonce is sha256(id|account|sleeve|on|issued_at): the token
+//    signs exactly that one switch. The VM verifies the token, spends the id, runs pre-flight and asks the founder on
+//    Telegram; only his exact yes makes it live. A request carries no size, floor or template (those stay code changes).
+//  - the VM's verdict is ops/dashboard/panel/results/<id>.json, shown on the page.
+import { AwsClient } from "aws4fetch";
+import { SignJWT, jwtVerify } from "jose";
+
+export const GRID_KEY = "ops/dashboard/panel/grid.json";
+export const RESULT_PREFIX = "ops/dashboard/panel/results/";
+export const REQUEST_PREFIX = "ops/panel/requests/";
+export const SWITCH_COOKIE = "__Host-qd_switch";
+export const LASTREQ_COOKIE = "__Host-qd_lastreq";
+
+export type Cell = {
+  state: string;
+  switchable: boolean;
+  size_rule?: string | null;
+  last?: unknown;
+  open?: { symbol: string; size: number }[] | null;
+  note?: string | null;
+};
+export type Grid = {
+  at: string;
+  accounts: { label: string; status: string; founder: boolean; key_kinds?: string[] }[];
+  sleeves: { key: string; title: string; switchable: boolean }[];
+  cells: Record<string, Record<string, Cell>>;
+  venue?: Record<string, { equity: number | null; unclaimed?: Record<string, unknown> }>;
+};
+export type Result = { id: string; status: string; at: string; why?: string; account?: string; sleeve?: string; on?: boolean;
+  code?: string; done?: string[]; live_at?: string; preflight?: { check: string; level: string; why: string }[] };
+export type Pending = { id: string; account: string; sleeve: string; on: boolean; issued_at: string; state: string; verifier: string };
+
+type B2 = { b2Endpoint: string; b2Region: string; b2Bucket: string; b2KeyId: string; b2AppKey: string };
+const url = (o: B2, key: string) => `${o.b2Endpoint.replace(/\/$/, "")}/${encodeURIComponent(o.b2Bucket)}/${key}`;
+const client = (o: B2, id: string, secret: string) =>
+  new AwsClient({ accessKeyId: id, secretAccessKey: secret, service: "s3", region: o.b2Region });
+
+export async function readJson<T>(o: B2, key: string): Promise<T | null> {
+  const r = await client(o, o.b2KeyId, o.b2AppKey).fetch(url(o, key), { method: "GET", cache: "no-store" } as RequestInit);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`panel read HTTP ${r.status}`);
+  return (await r.json()) as T;
+}
+
+export async function putRequest(o: B2 & { writeKeyId: string; writeAppKey: string }, body: Record<string, unknown>) {
+  const id = String(body.id);
+  if (!UUID4.test(id)) throw new Error("bad id");
+  const stamp = String(body.issued_at).replace(/[-:]/g, ""); // 2026-12-23T12:39:30Z -> 20261223T123930Z (VM lists by time)
+  if (!/^\d{8}T\d{6}Z$/.test(stamp)) throw new Error("bad issued_at");
+  const r = await client(o, o.writeKeyId, o.writeAppKey).fetch(url(o, `${REQUEST_PREFIX}${stamp}_${id}.json`), {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`panel request HTTP ${r.status}`);
+}
+
+export const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** Must equal request.nonce_for on the VM (qworp_panel/request.py). */
+export async function nonceFor(p: { id: string; account: string; sleeve: string; on: boolean; issued_at: string }) {
+  const s = `${p.id}|${p.account}|${p.sleeve}|${p.on ? "on" : "off"}|${p.issued_at}`;
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Buffer.from(new Uint8Array(d)).toString("hex");
+}
+
+export const isoSeconds = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
+
+/** Only a switchable sleeve of an open account in the current grid may be asked for; anything else is refused here
+ *  too (the VM checks again). */
+export function askable(g: Grid, account: string, sleeve: string): boolean {
+  const a = g.accounts.find((x) => x.label === account);
+  const s = g.sleeves.find((x) => x.key === sleeve);
+  return !!a && a.status === "open" && !!s && s.switchable && !!g.cells[account]?.[sleeve];
+}
+
+const key = (secret: string) => Uint8Array.from(Buffer.from(secret, "base64"));
+
+export async function sealPending(secret: string, p: Pending, now: number) {
+  return new SignJWT({ p }).setProtectedHeader({ alg: "HS256" }).setAudience("qworp-panel-switch").setIssuedAt(now)
+    .setExpirationTime(now + 600).sign(key(secret));
+}
+
+export async function openPending(secret: string, tok: string | undefined, now: number): Promise<Pending | null> {
+  if (!tok) return null;
+  try {
+    const { payload } = await jwtVerify(tok, key(secret), { audience: "qworp-panel-switch", algorithms: ["HS256"],
+      currentDate: new Date(now * 1000) });
+    return payload.p as Pending;
+  } catch {
+    return null;
+  }
+}

@@ -21,6 +21,12 @@ export const dashConfig = () => ({
   b2AppKey: need("DASH_B2_APP_KEY"),
 });
 
+// PR-153 (r3): a WRITE-ONLY B2 key limited to ops/panel/requests/ (files the founder's switch requests; reads nothing).
+export const panelWriteConfig = () => ({
+  writeKeyId: need("DASH_PANEL_B2_KEY_ID"),
+  writeAppKey: need("DASH_PANEL_B2_APP_KEY"),
+});
+
 export const SNAPSHOT_KEY = "ops/dashboard/snapshot.json";
 export const SESSION_COOKIE = "__Host-qd_session";
 export const LOGIN_COOKIE = "__Host-qd_login";
