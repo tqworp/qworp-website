@@ -1,6 +1,6 @@
 // PR-153 (r3) control panel. The website never reaches the VM and never decides anything:
 //  - it shows the grid the VM publishes (ops/dashboard/panel/grid.json, read with the dashboard's read-only key);
-//  - a switch is a request object written to ops/panel/requests/<time>_<id>.json with a separate WRITE-ONLY key limited to
+//  - a switch is a request object written to ops/dashboard/panel/requests/<time>_<id>.json with a separate WRITE-ONLY key limited to
 //    that prefix, carrying a fresh Google ID token whose nonce is sha256(id|account|sleeve|on|issued_at): the token
 //    signs exactly that one switch. The VM verifies the token, spends the id, runs pre-flight and asks the founder on
 //    Telegram; only his exact yes makes it live. A request carries no size, floor or template (those stay code changes).
@@ -10,7 +10,7 @@ import { SignJWT, jwtVerify } from "jose";
 
 export const GRID_KEY = "ops/dashboard/panel/grid.json";
 export const RESULT_PREFIX = "ops/dashboard/panel/results/";
-export const REQUEST_PREFIX = "ops/panel/requests/";
+export const REQUEST_PREFIX = "ops/dashboard/panel/requests/"; // write-only key limited to exactly this prefix
 export const SWITCH_COOKIE = "__Host-qd_switch";
 export const LASTREQ_COOKIE = "__Host-qd_lastreq";
 
