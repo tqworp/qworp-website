@@ -3,7 +3,7 @@
 //  - a switch is a request object written to ops/dashboard/panel/requests/<time>_<id>.json with a separate WRITE-ONLY key limited to
 //    that prefix, carrying a fresh Google ID token whose nonce is sha256(id|account|sleeve|on|issued_at): the token
 //    signs exactly that one switch. The VM verifies the token, spends the id, runs pre-flight and asks the founder on
-//    Telegram; only his exact yes makes it live. A request carries no size, floor or template (those stay code changes).
+//    Telegram; only the founder's exact yes makes it live. A request carries no size, floor or template (those stay code changes).
 //  - the VM's verdict is ops/dashboard/panel/results/<id>.json, shown on the page.
 import { AwsClient } from "aws4fetch";
 import { SignJWT, jwtVerify } from "jose";
