@@ -1,0 +1,63 @@
+/* Scoped utilities for /dashboard and /dashboard/panel only (see layout.tsx). */
+.qd { --qd-line: color-mix(in srgb, currentColor 22%, transparent); }
+.qd .mx-auto { margin-left: auto; margin-right: auto; }
+.qd .max-w-3xl { max-width: 48rem; }
+.qd .max-w-6xl { max-width: 72rem; }
+.qd .max-w-\[110rem\] { max-width: 110rem; }
+.qd .min-w-\[60rem\] { min-width: 60rem; }
+.qd .w-full { width: 100%; }
+.qd .p-3 { padding: 0.75rem; }
+.qd .p-4 { padding: 1rem; }
+.qd .p-8 { padding: 2rem; }
+.qd .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+.qd .px-4 { padding-left: 1rem; padding-right: 1rem; }
+.qd .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+.qd .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.qd .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.qd .py-16 { padding-top: 4rem; padding-bottom: 4rem; }
+.qd .py-24 { padding-top: 6rem; padding-bottom: 6rem; }
+.qd .pr-2 { padding-right: 0.5rem; }
+.qd .pr-4 { padding-right: 1rem; }
+.qd .pb-2 { padding-bottom: 0.5rem; }
+.qd .mt-1 { margin-top: 0.25rem; }
+.qd .mt-2 { margin-top: 0.5rem; }
+.qd .mt-3 { margin-top: 0.75rem; }
+.qd .mt-4 { margin-top: 1rem; }
+.qd .mt-6 { margin-top: 1.5rem; }
+.qd .mt-12 { margin-top: 3rem; }
+.qd .mb-1 { margin-bottom: 0.25rem; }
+.qd .mb-4 { margin-bottom: 1rem; }
+.qd .mb-6 { margin-bottom: 1.5rem; }
+.qd .space-y-1 > * + * { margin-top: 0.25rem; }
+.qd .flex { display: flex; }
+.qd .grid { display: grid; }
+.qd .gap-4 { gap: 1rem; }
+.qd .gap-6 { gap: 1.5rem; }
+.qd .justify-between { justify-content: space-between; }
+.qd .items-baseline { align-items: baseline; }
+@media (min-width: 768px) { .qd .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.qd .overflow-x-auto { overflow-x: auto; }
+.qd .text-xs { font-size: 0.75rem; line-height: 1rem; }
+.qd .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+.qd .text-lg { font-size: 1.125rem; line-height: 1.75rem; }
+.qd .text-2xl { font-size: 1.5rem; line-height: 2rem; }
+.qd .text-left { text-align: left; }
+.qd .text-right { text-align: right; }
+.qd .align-top { vertical-align: top; }
+.qd .uppercase { text-transform: uppercase; }
+.qd .underline { text-decoration: underline; }
+.qd .tabular-nums { font-variant-numeric: tabular-nums; }
+.qd .font-normal { font-weight: 400; }
+.qd .font-medium { font-weight: 500; }
+.qd .font-semibold { font-weight: 600; }
+.qd .text-red-600 { color: #dc2626; }
+.qd .opacity-50 { opacity: 0.5; }
+.qd .opacity-60 { opacity: 0.6; }
+.qd .opacity-70 { opacity: 0.7; }
+.qd .opacity-80 { opacity: 0.8; }
+.qd .border { border: 1px solid var(--qd-line); }
+.qd .border-t { border-top: 1px solid var(--qd-line); }
+.qd .border-t-2 { border-top: 2px solid var(--qd-line); }
+.qd .border-collapse { border-collapse: collapse; }
+.qd .rounded { border-radius: 0.25rem; }
+.qd .rounded-md { border-radius: 0.375rem; }
