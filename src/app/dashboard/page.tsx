@@ -8,6 +8,10 @@ import { verify } from "@/lib/dash/session";
 import { readSnapshot, type Account, type Sleeves, type Snapshot, type Total } from "@/lib/dash/snapshot";
 
 export const dynamic = "force-dynamic";
+// PR-156 item 2: CAGR only once an account has 180 days (an annualised figure on less is noise).
+const CAGR_MIN_DAYS = 180;
+const cagrNote = (n: string) => n.replace(/CAGR is shown from \d+ days/, `CAGR is shown from ${CAGR_MIN_DAYS} days`);
+
 export const metadata: Metadata = { title: "Accounts", robots: { index: false, follow: false, nocache: true } };
 
 const usd = (x: number | null | undefined) =>
@@ -66,7 +70,7 @@ function Row({ a, total }: { a: Account | Total; total?: boolean }) {
       </td>
       <td className="py-2 pr-4 text-right tabular-nums">{pct(a.return_since_start)}</td>
       <td className="py-2 pr-4 text-right tabular-nums">
-        {pct(a.cagr)} <span className="text-xs opacity-60">({a.days} d)</span>
+        {a.days >= CAGR_MIN_DAYS ? pct(a.cagr) : "—"} <span className="text-xs opacity-60">({a.days} d)</span>
       </td>
     </tr>
   );
@@ -155,7 +159,7 @@ export default async function Dashboard() {
         </table>
       </div>
       <ul className="mt-3 space-y-1 text-xs opacity-60">
-        {snap.notes.map((n) => (
+        {snap.notes.map((n) => cagrNote(n)).map((n) => (
           <li key={n}>{n}</li>
         ))}
       </ul>

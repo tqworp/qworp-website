@@ -90,6 +90,22 @@ describe("signed in", () => {
     expect(setc).toContain("__Host-qd_session="); expect(setc).toMatch(/HttpOnly/i); expect(setc).toMatch(/Secure/i);
     expect(setc).toMatch(/SameSite=Strict/i); expect(setc).not.toContain(FAKE_NAME);
   });
+  it("PR-156: own header, public header and footer hidden by dashboard-only CSS, CAGR hidden under 180 days", async () => {
+    const t = now();
+    const html = await (await get("/dashboard", await sess(t - 60, t - 30))).text();
+    expect(html).toContain('class="qd-header"'); expect(html).toContain('href="/dashboard/panel"');
+    const css = await Promise.all([...html.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map(async (m) => (await get(m[1])).text()));
+    const all = css.join("\n").replace(/\s+/g, "");
+    expect(all).toMatch(/body:has\(\.qd\)header:not\(\.qd-header\)(,body:has\(\.qd\)footer)?\{display:none/);
+    expect(all).toMatch(/body:has\(\.qd\)footer\{display:none/);
+    expect(html).toContain("CAGR is shown from 180 days");                     // fixture accounts have 20 days
+    expect(html).not.toMatch(/CAGR is shown from 30 days/);
+    expect(html).not.toContain("77.7%");                                       // a 20-day CAGR is not shown
+    const nf = await (await get("/no-such-page-at-all")).text();               // the public 404 loads no dashboard CSS
+    const nfCss = await Promise.all([...nf.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map(async (m) => (await get(m[1])).text()));
+    expect(nfCss.join("\n")).not.toContain("body:has(.qd)");
+  });
+
   it("has no order, arming or sizing control", async () => {
     const t = now();
     const html = await (await get("/dashboard", await sess(t - 60, t - 30))).text();
