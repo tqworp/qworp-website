@@ -117,8 +117,11 @@ describe("signed in", () => {
       expect(html).toContain("Deposits $40,000.00, withdrawals $39,197.22, transfers in $0.00, transfers out $0.00");
       expect(html).toMatch(/gross in .*\$40,000\.00.* out .*\$39,197\.22/s);
       expect(html).toMatch(/time-weighted .*4\.2%.* from .*4 Dec/s);
-      expect(html).toMatch(/By sleeve, net of own fees and funding, from (<!-- -->)?4 Sep/);
+      expect(html).toMatch(/By sleeve from (<!-- -->)?4 Sep(<!-- -->)? (<!-- -->)?2026(<!-- -->)?: net, open positions at current mark/);
       expect(html).toContain("Hand trades"); expect(html).toContain("-$40.50");
+      expect(html).toContain("-$100.26");                                        // carry realised = 20.25 - 120.51
+      expect(html).toContain("$120.50"); expect(html).toContain("-$0.01");     // total net; total realised 100.25 - 100.26
+      expect(html).toMatch(/A_long · (<!-- -->)?from 12 Oct 2026/);                        // each account's start beside its figures
       expect(html).toMatch(/Daily straddle.*not armed.*disarmed/s);
       expect(html).toMatch(/Hand \/ other.*XAUTUSD -1620/s);
     } finally {

@@ -56,7 +56,10 @@ function Row({ a, total, net }: { a: Account | Total; total?: boolean; net: bool
     <tr className={total ? "border-t-2 font-semibold" : "border-t"}>
       <td className="py-2 pr-4">
         <div>{total ? "All accounts" : acc.name || a.label}</div>
-        {total ? null : <div className="text-xs opacity-60">{a.label}</div>}
+        <div className="text-xs opacity-60">
+          {total ? "" : `${a.label} · `}
+          {a.history_from ? `from ${dayMonth(a.history_from)} ${a.history_from.slice(0, 4)}` : "start not known"}
+        </div>
       </td>
       <td className="py-2 pr-4 text-right tabular-nums">{usd(a.equity)}</td>
       <td className="py-2 pr-4 text-right tabular-nums">
@@ -113,12 +116,15 @@ function Row({ a, total, net }: { a: Account | Total; total?: boolean; net: bool
 function ByFillSleeve({ s }: { s: FillSleeves }) {
   return (
     <div className="mt-4">
-      <h4 className="text-xs uppercase opacity-60">By sleeve, net of own fees and funding, from {dayMonth(s.from)}</h4>
+      <h4 className="text-xs uppercase opacity-60">
+        By sleeve from {dayMonth(s.from)} {s.from.slice(0, 4)}: net, open positions at current mark
+      </h4>
       <table className="mt-1 w-full text-sm">
         <thead className="text-left text-xs opacity-60">
           <tr>
             <th className="pr-2 font-normal">Sleeve</th>
-            <th className="pr-2 text-right font-normal">P&amp;L</th>
+            <th className="pr-2 text-right font-normal">Net</th>
+            <th className="pr-2 text-right font-normal">Realised</th>
             <th className="pr-2 text-right font-normal">Fees</th>
             <th className="text-right font-normal">Fills</th>
           </tr>
@@ -128,6 +134,7 @@ function ByFillSleeve({ s }: { s: FillSleeves }) {
             <tr key={r.name} className="border-t">
               <td className="py-1 pr-2">{r.name}</td>
               <td className="py-1 pr-2 text-right tabular-nums">{usd(r.net)}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{usd(r.net - r.open_value)}</td>
               <td className="py-1 pr-2 text-right tabular-nums">{usd(r.fees)}</td>
               <td className="py-1 text-right tabular-nums">{r.fills || ""}</td>
             </tr>
@@ -135,13 +142,17 @@ function ByFillSleeve({ s }: { s: FillSleeves }) {
           <tr className="border-t-2 font-semibold">
             <td className="py-1 pr-2">Total</td>
             <td className="py-1 pr-2 text-right tabular-nums">{usd(s.total)}</td>
+            <td className="py-1 pr-2 text-right tabular-nums">
+              {usd(s.rows.reduce((t, r) => t + r.net - r.open_value, 0))}
+            </td>
             <td />
             <td />
           </tr>
         </tbody>
       </table>
       <p className="mt-1 text-xs opacity-60">
-        Wallet over the same dates {usd(s.wallet_total)}; open lots valued at the mark now.
+        Net = realised (after its own fees and funding) + open positions valued at the current mark. Wallet over the
+        same dates {usd(s.wallet_total)}.
       </p>
     </div>
   );
