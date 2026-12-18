@@ -61,3 +61,10 @@
 .qd .border-collapse { border-collapse: collapse; }
 .qd .rounded { border-radius: 0.25rem; }
 .qd .rounded-md { border-radius: 0.375rem; }
+/* PR-156 item 7: on the signed-in pages only (this file loads only under /dashboard, and only a signed-in page has .qd),
+   the public site's header and footer are not shown; the dashboard's own header sits in the page flow, so nothing covers
+   the content. A signed-out /dashboard is the ordinary 404 and has no .qd, so it keeps the public header like any 404. */
+body:has(.qd) header:not(.qd-header), body:has(.qd) footer { display: none; }
+.qd .qd-header { border-bottom: 1px solid var(--qd-line); }
+.qd .qd-header a { text-decoration: none; opacity: 0.85; }
+.qd .qd-header a:hover { text-decoration: underline; opacity: 1; }
