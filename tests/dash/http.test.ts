@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
 import { issue } from "@/lib/dash/session";
-import { fixture, FAKE_NAME, panelGrid } from "./fixture";
+import { fixture, fixture156, FAKE_NAME, panelGrid } from "./fixture";
 import { nonceFor, openPending } from "@/lib/dash/panel";
 
 const PORT = 3999, B2PORT = 3998, BASE = `http://127.0.0.1:${PORT}`;
@@ -20,6 +20,7 @@ const ENV = {
 const SECRETS = [ENV.DASH_GOOGLE_CLIENT_SECRET, SECRET, ENV.DASH_B2_KEY_ID, ENV.DASH_B2_APP_KEY, ENV.DASH_B2_BUCKET,
   ENV.DASH_B2_ENDPOINT, "founder@example.com", ENV.DASH_PANEL_B2_KEY_ID, ENV.DASH_PANEL_B2_APP_KEY];
 let srv: ChildProcess, b2: http.Server, logs = "";
+let served: object = fixture;
 const b2Requests: { url: string; auth: string }[] = [];
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -28,7 +29,7 @@ beforeAll(async () => {
     b2Requests.push({ url: req.url || "", auth: String(req.headers.authorization || "") });
     if (req.url === "/fake-bucket-name/ops/dashboard/snapshot.json" && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ...fixture, generated_at: new Date().toISOString() }));
+      res.end(JSON.stringify({ ...served, generated_at: new Date().toISOString() }));
     } else if (req.url === "/fake-bucket-name/ops/dashboard/panel/grid.json" && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ...panelGrid, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }));
@@ -106,6 +107,27 @@ describe("signed in", () => {
     expect(nfCss.join("\n")).not.toContain("body:has(.qd)");
   });
 
+  it("PR-156: net money in with the count of moves, gross on hover and in a detail line, A_long's time-weighted return, sleeves net of own fees", async () => {
+    served = fixture156;
+    try {
+      const t = now();
+      const html = await (await get("/dashboard", await sess(t - 60, t - 30))).text();
+      expect(html).toContain("Net money in"); expect(html).not.toContain(">Deposits<");
+      expect(html).toMatch(/\$802\.78.*32.*moves/s);
+      expect(html).toContain("Deposits $40,000.00, withdrawals $39,197.22, transfers in $0.00, transfers out $0.00");
+      expect(html).toMatch(/gross in .*\$40,000\.00.* out .*\$39,197\.22/s);
+      expect(html).toMatch(/time-weighted .*4\.2%.* from .*4 Dec/s);
+      expect(html).toMatch(/By sleeve from (<!-- -->)?4 Sep(<!-- -->)? (<!-- -->)?2026(<!-- -->)?: net, open positions at current mark/);
+      expect(html).toContain("Hand trades"); expect(html).toContain("-$40.50");
+      expect(html).toContain("-$100.26");                                        // carry realised = 20.25 - 120.51
+      expect(html).toContain("$120.50"); expect(html).toContain("-$0.01");     // total net; total realised 100.25 - 100.26
+      expect(html).toMatch(/A_long · (<!-- -->)?from 12 Oct 2026/);                        // each account's start beside its figures
+      expect(html).toMatch(/Daily straddle.*not armed.*disarmed/s);
+      expect(html).toMatch(/Hand \/ other.*XAUTUSD -1620/s);
+    } finally {
+      served = fixture;
+    }
+  });
   it("has no order, arming or sizing control", async () => {
     const t = now();
     const html = await (await get("/dashboard", await sess(t - 60, t - 30))).text();

@@ -5,7 +5,14 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { readSnapshot, type Account, type Sleeves, type Snapshot, type Total } from "@/lib/dash/snapshot";
+import {
+  readSnapshot,
+  type Account,
+  type FillSleeves,
+  type Sleeves,
+  type Snapshot,
+  type Total,
+} from "@/lib/dash/snapshot";
 
 export const dynamic = "force-dynamic";
 // PR-156 item 2: CAGR only once an account has 180 days (an annualised figure on less is noise).
@@ -18,6 +25,10 @@ const usd = (x: number | null | undefined) =>
   x == null ? "—" : x.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const pct = (x: number | null | undefined) => (x == null ? "—" : `${(x * 100).toFixed(1)}%`);
 const day = (iso?: string | null) => (iso ? iso.slice(0, 10) : "—");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayMonth = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+// PR-156 item 1: the time-weighted return is shown beside A_long's return (the founder's account with INR cycling).
+const TWR_ACCOUNTS = new Set(["A_long"]);
 const credits = (inc: Record<string, number>) =>
   Object.entries(inc || {})
     .map(([k, v]) => `${k === "REF_USD" ? "referral" : k === "TFC_USD" ? "fee credits" : k} ${v}`)
@@ -39,13 +50,16 @@ async function load(): Promise<View> {
   }
 }
 
-function Row({ a, total }: { a: Account | Total; total?: boolean }) {
+function Row({ a, total, net }: { a: Account | Total; total?: boolean; net: boolean }) {
   const acc = a as Account;
   return (
     <tr className={total ? "border-t-2 font-semibold" : "border-t"}>
       <td className="py-2 pr-4">
         <div>{total ? "All accounts" : acc.name || a.label}</div>
-        {total ? null : <div className="text-xs opacity-60">{a.label}</div>}
+        <div className="text-xs opacity-60">
+          {total ? "" : `${a.label} · `}
+          {a.history_from ? `from ${dayMonth(a.history_from)} ${a.history_from.slice(0, 4)}` : "start not known"}
+        </div>
       </td>
       <td className="py-2 pr-4 text-right tabular-nums">{usd(a.equity)}</td>
       <td className="py-2 pr-4 text-right tabular-nums">
@@ -56,23 +70,91 @@ function Row({ a, total }: { a: Account | Total; total?: boolean }) {
           </>
         )}
       </td>
-      <td className="py-2 pr-4 text-right tabular-nums">
-        <div>{usd(a.deposits)}</div>
-        <div className="text-xs opacity-60">+ transfers in {usd(a.transfers_in)}</div>
-      </td>
-      <td className="py-2 pr-4 text-right tabular-nums">
-        <div>{usd(a.withdrawals)}</div>
-        <div className="text-xs opacity-60">+ transfers out {usd(a.transfers_out)}</div>
-      </td>
+      {!net ? (
+        <>
+          <td className="py-2 pr-4 text-right tabular-nums">
+            <div>{usd(a.deposits)}</div>
+            <div className="text-xs opacity-60">+ transfers in {usd(a.transfers_in)}</div>
+          </td>
+          <td className="py-2 pr-4 text-right tabular-nums">
+            <div>{usd(a.withdrawals)}</div>
+            <div className="text-xs opacity-60">+ transfers out {usd(a.transfers_out)}</div>
+          </td>
+        </>
+      ) : (
+        <td
+          className="py-2 pr-4 text-right tabular-nums"
+          title={`Deposits ${usd(a.deposits)}, withdrawals ${usd(a.withdrawals)}, transfers in ${usd(a.transfers_in)}, transfers out ${usd(a.transfers_out)}`}
+        >
+          <div>
+            {usd(a.net_in ?? null)} <span className="text-xs opacity-60">({a.moves} {a.moves === 1 ? "move" : "moves"})</span>
+          </div>
+          <div className="text-xs opacity-60">
+            gross in {usd(a.deposits + a.transfers_in)} · out {usd(a.withdrawals + a.transfers_out)}
+          </div>
+        </td>
+      )}
       <td className="py-2 pr-4 text-right tabular-nums">
         <div>{usd(a.realised_pnl)}</div>
         {Object.keys(a.income || {}).length ? <div className="text-xs opacity-60">credits: {credits(a.income)}</div> : null}
       </td>
-      <td className="py-2 pr-4 text-right tabular-nums">{pct(a.return_since_start)}</td>
+      <td className="py-2 pr-4 text-right tabular-nums">
+        <div>{pct(a.return_since_start)}</div>
+        {!total && TWR_ACCOUNTS.has(a.label) && acc.twr ? (
+          <div className="text-xs opacity-60">
+            time-weighted {pct(acc.twr.value)} from {dayMonth(acc.twr.from)}
+          </div>
+        ) : null}
+      </td>
       <td className="py-2 pr-4 text-right tabular-nums">
         {a.days >= CAGR_MIN_DAYS ? pct(a.cagr) : "—"} <span className="text-xs opacity-60">({a.days} d)</span>
       </td>
     </tr>
+  );
+}
+
+function ByFillSleeve({ s }: { s: FillSleeves }) {
+  return (
+    <div className="mt-4">
+      <h4 className="text-xs uppercase opacity-60">
+        By sleeve from {dayMonth(s.from)} {s.from.slice(0, 4)}: net, open positions at current mark
+      </h4>
+      <table className="mt-1 w-full text-sm">
+        <thead className="text-left text-xs opacity-60">
+          <tr>
+            <th className="pr-2 font-normal">Sleeve</th>
+            <th className="pr-2 text-right font-normal">Net</th>
+            <th className="pr-2 text-right font-normal">Realised</th>
+            <th className="pr-2 text-right font-normal">Fees</th>
+            <th className="text-right font-normal">Fills</th>
+          </tr>
+        </thead>
+        <tbody>
+          {s.rows.map((r) => (
+            <tr key={r.name} className="border-t">
+              <td className="py-1 pr-2">{r.name}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{usd(r.net)}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{usd(r.net - r.open_value)}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{usd(r.fees)}</td>
+              <td className="py-1 text-right tabular-nums">{r.fills || ""}</td>
+            </tr>
+          ))}
+          <tr className="border-t-2 font-semibold">
+            <td className="py-1 pr-2">Total</td>
+            <td className="py-1 pr-2 text-right tabular-nums">{usd(s.total)}</td>
+            <td className="py-1 pr-2 text-right tabular-nums">
+              {usd(s.rows.reduce((t, r) => t + r.net - r.open_value, 0))}
+            </td>
+            <td />
+            <td />
+          </tr>
+        </tbody>
+      </table>
+      <p className="mt-1 text-xs opacity-60">
+        Net = realised (after its own fees and funding) + open positions valued at the current mark. Wallet over the
+        same dates {usd(s.wallet_total)}.
+      </p>
+    </div>
   );
 }
 
@@ -122,6 +204,8 @@ export default async function Dashboard() {
   if (v.kind === "none") notFound();
   if (v.kind === "error") return <main className="mx-auto max-w-3xl px-4 py-24">The snapshot cannot be read right now.</main>;
   const { snap, age } = v;
+  // PR-156 item 1: net money in with the count of moves, once the snapshot carries it for every row
+  const net = [...snap.accounts, snap.total].every((a) => a.net_in != null && a.moves != null);
   const stale = age > STALE_SECONDS;
   return (
     <main className="mx-auto max-w-6xl px-4 py-16">
@@ -143,8 +227,14 @@ export default async function Dashboard() {
               <th className="pb-2 pr-4">Account</th>
               <th className="pb-2 pr-4 text-right">Equity</th>
               <th className="pb-2 pr-4 text-right">Latest flow</th>
-              <th className="pb-2 pr-4 text-right">Deposits</th>
-              <th className="pb-2 pr-4 text-right">Withdrawals</th>
+              {net ? (
+                <th className="pb-2 pr-4 text-right">Net money in</th>
+              ) : (
+                <>
+                  <th className="pb-2 pr-4 text-right">Deposits</th>
+                  <th className="pb-2 pr-4 text-right">Withdrawals</th>
+                </>
+              )}
               <th className="pb-2 pr-4 text-right">Realised P&amp;L</th>
               <th className="pb-2 pr-4 text-right">Return</th>
               <th className="pb-2 pr-4 text-right">CAGR</th>
@@ -152,9 +242,9 @@ export default async function Dashboard() {
           </thead>
           <tbody>
             {snap.accounts.map((a) => (
-              <Row key={a.label} a={a} />
+              <Row key={a.label} a={a} net={net} />
             ))}
-            <Row a={snap.total} total />
+            <Row a={snap.total} total net={net} />
           </tbody>
         </table>
       </div>
@@ -187,7 +277,11 @@ export default async function Dashboard() {
                 </li>
               ))}
             </ul>
-            {a.sleeves ? <BySleeve s={a.sleeves} /> : null}
+            {!a.sleeves ? null : "from" in a.sleeves ? (
+              <ByFillSleeve s={a.sleeves} />
+            ) : (
+              <BySleeve s={a.sleeves} />
+            )}
           </section>
         ))}
       </div>

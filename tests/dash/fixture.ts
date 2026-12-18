@@ -30,6 +30,32 @@ export const fixture = {
   },
 };
 
+// PR-156: the snapshot after the VM kit (net money in + moves, A_long's time-weighted return, sleeves from the PR-154
+// pass, live sleeve states). Synthetic numbers.
+export const fixture156 = {
+  ...fixture,
+  notes: ["Synthetic note. CAGR is shown from 180 days, with the days beside it."],
+  accounts: [
+    {
+      ...fixture.accounts[0], label: "A_long", net_in: 802.78, moves: 32, deposits: 40000, withdrawals: 39197.22,
+      twr: { from: "2026-12-04T00:15:00+00:00", value: 0.0421, readings: 300 },
+      strategies: [
+        { name: "Daily straddle", armed: false, note: "disarmed", positions: [] },
+        { name: "Funding carry (PR-150)", armed: true, note: "", positions: [{ symbol: "EVAAUSD", size: -28 }] },
+        { name: "Hand / other", armed: null, note: "", positions: [{ symbol: "XAUTUSD", size: -1620 }] },
+      ],
+      sleeves: {
+        from: "2026-09-04T00:00:00+00:00", total: 120.5, wallet_total: 120.49, unknown_fills: 0,
+        rows: [
+          { name: "Hand trades", net: 100.25, fees: -40.5, funding: -1, open_value: 0, fills: 12 },
+          { name: "PR-150 carry", net: 20.25, fees: -1.05, funding: 3.71, open_value: 120.51, fills: 13 },
+        ],
+      },
+    },
+  ],
+  total: { ...fixture.total, net_in: 802.78, moves: 32 },
+};
+
 // PR-153 (r3): what the VM publishes for the panel (shape of qworp_panel main.snapshot).
 const cell = (state: string, switchable: boolean, extra: Record<string, unknown> = {}) => ({ state, switchable, ...extra });
 export const panelGrid = {

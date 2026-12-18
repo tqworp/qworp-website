@@ -11,12 +11,19 @@ export type Strategy = { name: string; armed: boolean | null; note: string; posi
 export type SleeveRow = { name: string; realised: number; trades: number | null; won_pct: number | null };
 export type SleeveOpen = { name: string; premium: number; pnl_now: number | null; at: string | null };
 export type Sleeves = { rows: SleeveRow[]; total: number; open: SleeveOpen[] };
+// PR-156 items 5/6: the PR-154 fill-and-tag pass (every row net of its own fees and funding, open lots at mark).
+export type FillSleeveRow = { name: string; net: number; fees: number; funding: number; open_value: number; fills: number };
+export type FillSleeves = { from: string; rows: FillSleeveRow[]; total: number; wallet_total: number; unknown_fills: number };
+// PR-156 item 1: time-weighted return on the recorded equity, from its first reading on or after 4 Dec.
+export type Twr = { from: string; value: number; readings: number };
 export type Account = {
   label: string;
   name: string | null; // personal data: rendered only behind the login
   equity: number | null;
   wallet_balance: number | null;
   latest_flow: Flow | null;
+  net_in?: number;
+  moves?: number;
   deposits: number;
   withdrawals: number;
   transfers_in: number;
@@ -27,15 +34,18 @@ export type Account = {
   cagr: number | null;
   days: number;
   history_from: string | null;
+  twr?: Twr | null;
   history_note: string | null;
   margin_use: number | null;
   ledger_updated_at: string | null;
   strategies: Strategy[];
-  sleeves?: Sleeves | null;
+  sleeves?: Sleeves | FillSleeves | null;
 };
 export type Total = {
   label: string;
   equity: number | null;
+  net_in?: number;
+  moves?: number;
   deposits: number;
   withdrawals: number;
   transfers_in: number;
