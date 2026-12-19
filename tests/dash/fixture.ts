@@ -60,6 +60,7 @@ export const fixture156 = {
 const cell = (state: string, switchable: boolean, extra: Record<string, unknown> = {}) => ({ state, switchable, ...extra });
 export const panelGrid = {
   at: "2026-12-17T09:30:00Z",
+  features: ["cancel"],
   accounts: [
     { label: "B_short", status: "open", founder: true }, { label: "A_long", status: "open", founder: true },
     { label: "A1", status: "open", founder: false }, { label: "A3", status: "open", founder: false },
@@ -69,7 +70,7 @@ export const panelGrid = {
     { key: "core_mirror", title: "CORE mirror", switchable: true }, { key: "weekly_fly", title: "Weekly fly", switchable: false },
   ],
   cells: {
-    B_short: { straddle: cell("on", true, { size_rule: "1.5x eq, cap 500" }), hand_copy: cell("source", true), core_mirror: cell("source", true), weekly_fly: cell("on", false) },
+    B_short: { straddle: cell("on", true, { size_rule: "1.5x eq, cap 500" }), hand_copy: cell("not set up", false, { note: "the founder's account: hand trades are placed here, not copied" }), core_mirror: cell("not set up", false, { note: "decision source (CORE runs here)" }), weekly_fly: cell("on", false) },
     A_long: { straddle: cell("not set up", true), hand_copy: cell("off", true), core_mirror: cell("off", true), weekly_fly: cell("not set up", false) },
     A1: { straddle: cell("on", true), hand_copy: cell("on", true), core_mirror: cell("on", true), weekly_fly: cell("on", false) },
     A3: { straddle: cell("on", true, { last: "16 Dec 66 lots, -43.71" }), hand_copy: cell("off", true), core_mirror: cell("off", true, { note: "not in the mirror list" }), weekly_fly: cell("not set up", false) },

@@ -22,6 +22,10 @@ const SECRETS = [ENV.DASH_GOOGLE_CLIENT_SECRET, SECRET, ENV.DASH_B2_KEY_ID, ENV.
 let srv: ChildProcess, b2: http.Server, logs = "";
 let served: object = fixture;
 const b2Requests: { url: string; auth: string }[] = [];
+const puts: { url: string; body: string }[] = [];
+const WAIT_ID = "3f2b6c1e-9a4d-4b7e-8c21-5d6e7f8a9b0c";
+const waitResult = { id: WAIT_ID, status: "waiting for the founder's Telegram yes", at: "2026-12-23T12:31:05Z", account: "A3",
+  sleeve: "hand_copy", on: false, code: "K7Q2", expires_at: "2026-12-23T12:41:05Z" };
 const now = () => Math.floor(Date.now() / 1000);
 
 beforeAll(async () => {
@@ -33,6 +37,13 @@ beforeAll(async () => {
     } else if (req.url === "/fake-bucket-name/ops/dashboard/panel/grid.json" && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ...panelGrid, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }));
+    } else if (req.url === `/fake-bucket-name/ops/dashboard/panel/results/${WAIT_ID}.json` && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(waitResult));
+    } else if (req.method === "PUT" && (req.url || "").startsWith("/fake-bucket-name/ops/dashboard/panel/requests/")
+      && String(req.headers.authorization).includes(ENV.DASH_PANEL_B2_KEY_ID)) {
+      let body = ""; req.on("data", (d) => (body += d));
+      req.on("end", () => { puts.push({ url: req.url || "", body }); res.writeHead(200); res.end(); });
     } else { res.writeHead(403); res.end(); }
   }).listen(B2PORT);
   srv = spawn("npx", ["next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { env: { ...process.env, ...ENV } });
@@ -79,9 +90,8 @@ describe("signed in", () => {
     const r = await get("/dashboard", await sess(t - 60, t - 30));
     expect(r.status).toBe(200);
     const html = await r.text();
-    expect(html).toContain(FAKE_NAME); expect(html).toContain("Accounts");
-    expect(html).toContain("By sleeve, realised"); expect(html).toContain("Daily straddle");
-    expect(html).toContain("Open, not in the total: Weekly fly");
+    expect(html).not.toContain(FAKE_NAME); expect(html).toContain("Accounts");          // PR-158: account labels only
+    expect(html).toContain("Daily straddle"); expect(html.replace(/<!-- -->/g, "")).toContain("\u2212$50.00");
     expect(r.headers.get("cache-control")).toContain("no-store");
     expect(r.headers.get("x-robots-tag")).toContain("noindex");
     expect(html).toContain('name="robots" content="noindex');
@@ -91,49 +101,49 @@ describe("signed in", () => {
     expect(setc).toContain("__Host-qd_session="); expect(setc).toMatch(/HttpOnly/i); expect(setc).toMatch(/Secure/i);
     expect(setc).toMatch(/SameSite=Strict/i); expect(setc).not.toContain(FAKE_NAME);
   });
-  it("PR-156: own header, public header and footer hidden by dashboard-only CSS, CAGR hidden under 180 days", async () => {
+  it("PR-158: the design's own header (Controls, Accounts; no Activity), public header and footer hidden by dashboard-only CSS", async () => {
     const t = now();
     const html = await (await get("/dashboard", await sess(t - 60, t - 30))).text();
-    expect(html).toContain('class="qd-header"'); expect(html).toContain('href="/dashboard/panel"');
+    expect(html).toContain('class="qd-header"'); expect(html).toContain(">VYUH<");
+    expect(html).toContain('href="#controls"'); expect(html).toContain('href="#accounts"');
+    expect(html).not.toMatch(/Activity/); expect(html).not.toContain('href="/dashboard/panel"');
     const css = await Promise.all([...html.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map(async (m) => (await get(m[1])).text()));
     const all = css.join("\n").replace(/\s+/g, "");
     expect(all).toMatch(/body:has\(\.qd\)header:not\(\.qd-header\)(,body:has\(\.qd\)footer)?\{display:none/);
-    expect(all).toMatch(/body:has\(\.qd\)footer\{display:none/);
-    expect(html).toContain("CAGR is shown from 180 days");                     // fixture accounts have 20 days
-    expect(html).not.toMatch(/CAGR is shown from 30 days/);
-    expect(html).not.toContain("77.7%");                                       // a 20-day CAGR is not shown
+    expect(all).toContain(".qd.tg.oni{background:#a78bfa"); expect(all).toContain("min-width:900px");
     const nf = await (await get("/no-such-page-at-all")).text();               // the public 404 loads no dashboard CSS
     const nfCss = await Promise.all([...nf.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map(async (m) => (await get(m[1])).text()));
     expect(nfCss.join("\n")).not.toContain("body:has(.qd)");
   });
 
-  it("PR-156: net money in with the count of moves, gross on hover and in a detail line, A_long's time-weighted return, sleeves net of own fees", async () => {
+  it("PR-158: tiles, then the sleeve grid, then account cards with labels only (no names), sleeve rows net of own fees", async () => {
     served = fixture156;
     try {
       const t = now();
-      const html = await (await get("/dashboard", await sess(t - 60, t - 30))).text();
-      expect(html).toContain("Net money in"); expect(html).not.toContain(">Deposits<");
-      expect(html).toMatch(/\$802\.78.*32.*moves/s);
-      expect(html).toContain("Deposits $40,000.00, withdrawals $39,197.22, transfers in $0.00, transfers out $0.00");
-      expect(html).toMatch(/gross in .*\$40,000\.00.* out .*\$39,197\.22/s);
-      expect(html).toMatch(/time-weighted .*4\.2%.* from .*4 Dec/s);
-      expect(html).toMatch(/By sleeve from (<!-- -->)?4 Sep(<!-- -->)? (<!-- -->)?2026(<!-- -->)?: net, open positions at current mark/);
-      expect(html).toContain("Hand trades"); expect(html).toContain("-$40.50");
-      expect(html).toContain("-$100.26");                                        // carry realised = 20.25 - 120.51
-      expect(html).toContain("$120.50"); expect(html).toContain("-$0.01");     // total net; total realised 100.25 - 100.26
-      expect(html).toMatch(/A_long · (<!-- -->)?from 12 Oct 2026/);                        // each account's start beside its figures
-      expect(html).toMatch(/Daily straddle.*not armed.*disarmed/s);
-      expect(html).toMatch(/Hand \/ other.*XAUTUSD -1620/s);
+      const html = (await (await get("/dashboard", await sess(t - 60, t - 30))).text()).replace(/<!-- -->/g, "");
+      expect(html.indexOf("Equity, all accounts")).toBeLessThan(html.indexOf("Sleeve controls"));
+      expect(html.indexOf("Sleeve controls")).toBeLessThan(html.indexOf('id="accounts"'));
+      expect(html).toContain("Waiting for your yes"); expect(html).toContain("Sleeves on");
+      expect(html).not.toContain(FAKE_NAME);
+      expect(html).toMatch(/A_long<\/div><div class="m qd-small">since 12 Oct/);
+      expect(html).toContain("+4.2% from 4 Dec");
+      expect(html).toContain("Hand trades"); expect(html).toContain("+$100.25"); expect(html).toContain("PR-150 carry");
+      expect(html).toContain("\u22129.0% since start");
+      expect(html).toContain("Sleeve figures are net of each sleeve&#x27;s own fees and funding, with open positions at the current mark.");
+      for (const a of ["B_short", "A1", "A3"]) expect(html).toMatch(new RegExp(`<div class="qd-card-label">${a}</div>`));
     } finally {
       served = fixture;
     }
   });
-  it("has no order, arming or sizing control", async () => {
+  it("only toggles post, and only account, sleeve and on: no order, size or floor field", async () => {
     const t = now();
     const html = await (await get("/dashboard", await sess(t - 60, t - 30))).text();
-    expect(html.match(/<form/g)?.length).toBe(1);                                   // the sign-out form only
     expect(html).toMatch(/action="\/api\/auth\/logout"/);
-    expect(html).not.toMatch(/<input|<select|<textarea/);
+    const actions = [...html.matchAll(/<form[^>]*action="([^"]+)"/g)].map((m) => m[1]);
+    expect(actions.every((a) => a === "/api/auth/logout" || a === "/api/panel/switch")).toBe(true);
+    const inputs = html.match(/<input[^>]*>/g) || [];
+    expect(inputs.every((i) => /type="hidden"/.test(i) && /name="(account|sleeve|on)"/.test(i))).toBe(true);
+    expect(html).not.toMatch(/<select|<textarea/);
   });
 });
 
@@ -163,18 +173,22 @@ describe("control panel (PR-153 r3)", () => {
   const post = (path: string, body: Record<string, string>, h: Record<string, string> = {}) =>
     fetch(BASE + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body),
       headers: { "content-type": "application/x-www-form-urlencoded", ...h } });
-  it("signed out: the ordinary 404", async () => {
+  it("signed out: the ordinary 404; signed in, /dashboard/panel goes to the one page's controls", async () => {
     const [d, n] = await Promise.all([get("/dashboard/panel"), get("/no-such-page-at-all")]);
     expect(d.status).toBe(404); expect(strip(await d.text())).toBe(strip(await n.text()));
-  });
-  it("shows every account by every sleeve; on/off only where a template exists; no size field", async () => {
     const t = now();
     const r = await get("/dashboard/panel", await sess(t - 60, t - 30));
+    expect([307, 308]).toContain(r.status); expect(r.headers.get("location")).toMatch(/\/dashboard#controls$/);
+  });
+  it("shows every account by every sleeve; live toggles only where a template exists; no size field", async () => {
+    const t = now();
+    const r = await get("/dashboard", await sess(t - 60, t - 30));
     expect(r.status).toBe(200);
-    const html = await r.text();
-    for (const a of ["B_short", "A_long", "A1", "A3"]) expect(html).toContain(a);
-    expect(html).toContain("Weekly fly"); expect(html).toContain("not yet switchable");
-    expect(html.replace(/<!-- -->/g, "")).toContain("Turn on for A3");
+    const html = (await r.text()).replace(/<!-- -->/g, "");
+    for (const a of ["B_short", "A_long", "A1", "A3"]) expect(html).toMatch(new RegExp(`<th scope="col"[^>]*>${a}</th>`));
+    expect(html).toContain("Weekly fly"); expect(html).toContain("Source account");
+    expect(html).toContain('aria-label="Turn hand copy on for A3"');
+    expect(html).toMatch(/aria-label="A1 weekly fly, on" disabled=""/);
     const inputs = html.match(/<input[^>]*>/g) || [];
     expect(inputs.every((i) => /type="hidden"/.test(i) && /name="(account|sleeve|on)"/.test(i))).toBe(true);
     expect(r.headers.get("cache-control")).toContain("no-store");
@@ -205,5 +219,39 @@ describe("control panel (PR-153 r3)", () => {
     expect(loc.toString()).not.toContain("hand_copy");                 // the switch rides only inside the nonce
     expect([...loc.searchParams.keys()].sort()).toEqual(["client_id", "code_challenge", "code_challenge_method", "nonce",
       "prompt", "redirect_uri", "response_type", "scope", "state"]);
+  });
+});
+
+describe("waiting request and Cancel (PR-158)", () => {
+  const post = (path: string, body: Record<string, string>, h: Record<string, string> = {}) =>
+    fetch(BASE + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body),
+      headers: { "content-type": "application/x-www-form-urlencoded", ...h } });
+  it("the banner names the switch, the Telegram reply and the expiry time, with Cancel", async () => {
+    const t = now();
+    const html = (await (await get("/dashboard", `${await sess(t - 60, t - 30)}; __Host-qd_lastreq=${WAIT_ID}`)).text()).replace(/<!-- -->/g, "");
+    expect(html).toContain("A3 · Hand copy → Off");
+    expect(html).toContain("yes K7Q2 A3 hand_copy off"); expect(html).toContain("expires at 12:41 UTC");
+    expect(html).toContain("Cancel request"); expect(html).toMatch(new RegExp(`name="id" value="${WAIT_ID}"`));
+    expect(html).toContain("Awaiting your yes"); expect(html).toMatch(/http-equiv="refresh"/i);
+  });
+  it("Cancel needs the session, this origin and the browser's own request id; else the ordinary 404", async () => {
+    const t = now(), s = await sess(t - 60, t - 30);
+    const c = `${s}; __Host-qd_lastreq=${WAIT_ID}`;
+    expect((await post("/api/panel/cancel", { id: WAIT_ID }, { cookie: `__Host-qd_lastreq=${WAIT_ID}`, origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/cancel", { id: WAIT_ID }, { cookie: c, origin: "https://evil.example" })).status).toBe(404);
+    expect((await post("/api/panel/cancel", { id: WAIT_ID }, { cookie: s, origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/cancel", { id: "9d3c2b1a-0f1e-4d2c-8b3a-1c2d3e4f5a6b" }, { cookie: c, origin: BASE })).status).toBe(404);
+    expect(puts.length).toBe(0);
+  });
+  it("a valid Cancel files a cancel object for the VM with the write-only key, then returns to the controls", async () => {
+    const t = now();
+    const r = await post("/api/panel/cancel", { id: WAIT_ID },
+      { cookie: `${await sess(t - 60, t - 30)}; __Host-qd_lastreq=${WAIT_ID}`, origin: BASE, "x-forwarded-for": "192.0.2.44" });
+    expect(r.status).toBe(303); expect(r.headers.get("location")).toBe(`${BASE}/dashboard#controls`);
+    expect(puts.length).toBe(1);
+    expect(puts[0].url).toMatch(/\/ops\/dashboard\/panel\/requests\/\d{8}T\d{6}Z_cancel-[0-9a-f-]{36}\.json$/);
+    const b = JSON.parse(puts[0].body);
+    expect(Object.keys(b).sort()).toEqual(["cancel", "id", "issued_at"]); expect(b.cancel).toBe(WAIT_ID);
+    expect(puts[0].url).toContain(`_cancel-${b.id}.json`);
   });
 });
