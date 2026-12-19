@@ -10,6 +10,13 @@ const page = (body: string, status = 200) =>
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
 
+const OWN = /^(token exchange HTTP \d{3}|no id_token|panel request HTTP \d{3}|bad id|bad issued_at|dashboard not configured: [A-Z0-9_]+ missing)$/;
+/** The error's name, and its message only when it is one of this code's own fixed texts (no other text is logged). */
+const reason = (e: unknown) => {
+  const x = e as Error;
+  return OWN.test(String(x?.message)) ? `${x.name}: ${x.message}` : String(x?.name);
+};
+
 export async function GET(req: NextRequest) {
   const c = dashConfig();
   const q = req.nextUrl.searchParams;
@@ -29,7 +36,7 @@ export async function GET(req: NextRequest) {
     const idt = await exchange({ code: q.get("code")!, verifier, clientId: c.googleClientId, clientSecret: c.googleClientSecret, redirectUri: `${c.baseUrl}/api/auth/callback` });
     ok = await allowed(idt, { clientId: c.googleClientId, nonce, allowedEmail: c.allowedEmail });
   } catch (e) {
-    return fail(`verification error ${(e as Error).name}`);
+    return fail(`verification error ${reason(e)}`);
   }
   if (!ok) return fail("not the allowed account");
   const now = Math.floor(Date.now() / 1000);
@@ -61,7 +68,9 @@ async function switchCallback(req: NextRequest, p: NonNullable<Awaited<ReturnTyp
     await putRequest({ ...c, ...panelWriteConfig() },
       { id: p.id, account: p.account, sleeve: p.sleeve, on: p.on, issued_at: p.issued_at, id_token: idt });
   } catch (e) {
-    return fail(`error ${(e as Error).name}`);
+    // PR-159 go note 4: the reason, not only the type. Every message here is this code's own text with an HTTP status
+    // ("token exchange HTTP 400", "panel request HTTP 403", "no id_token", ...) -- never a key, token or address.
+    return fail(`error ${reason(e)}`);
   }
   const r = page('<meta http-equiv="refresh" content="0;url=/dashboard#controls"><p><a href="/dashboard#controls">Continue</a></p>');
   r.cookies.set({ name: LASTREQ_COOKIE, value: p.id, httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 86400 });

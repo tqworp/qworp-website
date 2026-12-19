@@ -60,3 +60,16 @@ describe("sign-in rate limit", () => {
     expect(allow("203.0.113.9", t0 + 15 * 60 * 1000 + 5)).toBe(true);
   });
 });
+
+describe("PR-159 go note 4: the callback logs its own error text only", () => {
+  it("allow-list: own fixed texts pass, anything else is reduced to the error's name", async () => {
+    const src = (await import("node:fs")).readFileSync("src/app/api/auth/callback/route.ts", "utf8");
+    const m = src.match(/const OWN = (\/.*\/);/);
+    expect(m).not.toBeNull();
+    const OWN = eval(m![1]) as RegExp;
+    for (const ok of ["token exchange HTTP 400", "panel request HTTP 403", "no id_token", "dashboard not configured: DASH_PANEL_B2_KEY_ID missing"])
+      expect(OWN.test(ok)).toBe(true);
+    for (const no of ["token exchange HTTP 400 secret=abc", "founder@example.com", "panel request HTTP 403 key ABC", ""])
+      expect(OWN.test(no)).toBe(false);
+  });
+});
