@@ -28,9 +28,10 @@ export type Grid = {
   sleeves: { key: string; title: string; switchable: boolean }[];
   cells: Record<string, Record<string, Cell>>;
   venue?: Record<string, { equity: number | null; unclaimed?: Record<string, unknown> }>;
+  features?: string[]; // PR-158: "cancel" once the VM reads Cancel requests
 };
 export type Result = { id: string; status: string; at: string; why?: string; account?: string; sleeve?: string; on?: boolean;
-  code?: string; done?: string[]; live_at?: string; preflight?: { check: string; level: string; why: string }[] };
+  code?: string; done?: string[]; live_at?: string; expires_at?: string; preflight?: { check: string; level: string; why: string }[] };
 export type Pending = { id: string; account: string; sleeve: string; on: boolean; issued_at: string; state: string; verifier: string };
 
 type B2 = { b2Endpoint: string; b2Region: string; b2Bucket: string; b2KeyId: string; b2AppKey: string };
@@ -56,6 +57,21 @@ export async function putRequest(o: B2 & { writeKeyId: string; writeAppKey: stri
     body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error(`panel request HTTP ${r.status}`);
+}
+
+/** PR-158 item 5: the dashboard's Cancel. requests/<time>_cancel-<cid>.json = {id: cid, cancel: <the waiting request's
+ *  id>, issued_at}. The VM drops that request if it has not run yet; a cancel can never start or change a switch. */
+export async function putCancel(o: B2 & { writeKeyId: string; writeAppKey: string }, target: string, issuedAt: string) {
+  if (!UUID4.test(target)) throw new Error("bad target");
+  const cid = crypto.randomUUID();
+  const stamp = issuedAt.replace(/[-:]/g, "");
+  if (!/^\d{8}T\d{6}Z$/.test(stamp)) throw new Error("bad issued_at");
+  const r = await client(o, o.writeKeyId, o.writeAppKey).fetch(url(o, `${REQUEST_PREFIX}${stamp}_cancel-${cid}.json`), {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: cid, cancel: target, issued_at: issuedAt }),
+  });
+  if (!r.ok) throw new Error(`panel cancel HTTP ${r.status}`);
 }
 
 export const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

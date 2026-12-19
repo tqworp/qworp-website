@@ -63,7 +63,7 @@ async function switchCallback(req: NextRequest, p: NonNullable<Awaited<ReturnTyp
   } catch (e) {
     return fail(`error ${(e as Error).name}`);
   }
-  const r = page('<meta http-equiv="refresh" content="0;url=/dashboard/panel"><p><a href="/dashboard/panel">Continue</a></p>');
+  const r = page('<meta http-equiv="refresh" content="0;url=/dashboard#controls"><p><a href="/dashboard#controls">Continue</a></p>');
   r.cookies.set({ name: LASTREQ_COOKIE, value: p.id, httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 86400 });
   r.cookies.delete(SWITCH_COOKIE);
   return r;
