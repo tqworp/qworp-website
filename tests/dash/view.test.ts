@@ -67,3 +67,15 @@ describe("tiles and cards", () => {
     expect(signedPct(-0.25)).toBe("−25.0%"); expect(signedPct(0.034)).toBe("+3.4%");
   });
 });
+
+describe("PR-159 item 6: a toggle that cannot act is disabled, with the reason", () => {
+  it("a stale grid disables every live toggle and says why; a waiting request still takes precedence", () => {
+    const why = "The VM has not reported for 12 min; switches wait until it does";
+    expect(cellUi(S, { state: "off", switchable: true }, A3, null, why)).toMatchObject({ kind: "toggle", disabled: true, hint: why });
+    expect(cellUi(S, { state: "off", switchable: true }, A3, null, null)).toMatchObject({ disabled: false });
+    const w = waitingOf(ID, waiting);
+    expect(cellUi({ key: "straddle", switchable: true }, { state: "off", switchable: true }, A3, w, why))
+      .toMatchObject({ disabled: true, hint: "Another request is waiting" });
+    expect(cellUi(NS, { state: "on", switchable: false }, A3, null, why)).toMatchObject({ disabled: true });
+  });
+});

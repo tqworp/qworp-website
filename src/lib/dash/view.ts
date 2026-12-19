@@ -53,7 +53,7 @@ const stateLabel = (s: string) => (ON_STATES.has(s) ? "On" : s === "off" ? "Off"
 /** One account x sleeve cell. Only a templated sleeve on a set-up account, with no other request waiting, is a live
  *  toggle; the rest show their state on a disabled toggle or in words. */
 export function cellUi(sleeve: { key: string; switchable: boolean }, c: Cell | undefined, account: { label: string; founder: boolean },
-  w: Waiting | null): CellUi {
+  w: Waiting | null, blocked: string | null = null): CellUi {
   if (!c) return { kind: "text", label: "—" };
   const on = ON_STATES.has(c.state);
   const hint = [c.size_rule, c.note].filter(Boolean).join(" · ");
@@ -65,9 +65,12 @@ export function cellUi(sleeve: { key: string; switchable: boolean }, c: Cell | u
     if (sleeve.switchable) return { kind: "text", label: "Not on this account" };
     return { kind: "toggle", on: false, wait: false, disabled: true, label: "Not yet switchable", next: "on", hint };
   }
-  const live = sleeve.switchable && c.switchable && !w;
-  return { kind: "toggle", on, wait: false, disabled: !live, label: stateLabel(c.state), next: on ? "off" : "on",
-    hint: !live && sleeve.switchable && c.switchable && w ? "Another request is waiting" : hint };
+  // PR-159 item 6: a toggle that cannot act is shown disabled, with the reason: no template, another request waiting,
+  // or the VM's grid not current (blocked: the VM may not be reading requests, so a press would only wait).
+  const can = sleeve.switchable && c.switchable;
+  const live = can && !w && !blocked;
+  const why = !can ? hint : w ? "Another request is waiting" : blocked ? blocked : hint;
+  return { kind: "toggle", on, wait: false, disabled: !live, label: stateLabel(c.state), next: on ? "off" : "on", hint: why };
 }
 
 export function tiles(snap: Snapshot | null, grid: Grid | null, w: Waiting | null) {
