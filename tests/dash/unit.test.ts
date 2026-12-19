@@ -12,11 +12,12 @@ describe("session", () => {
   it("is valid while used", async () => {
     expect(await verify(SECRET, await issue(SECRET, T, T + 600), T + 1200)).not.toBeNull();
   });
-  it("ends after 30 minutes idle", async () => {
-    expect(await verify(SECRET, await issue(SECRET, T, T), T + 30 * 60 + 1)).toBeNull();
+  it("PR-158 go note 1: lasts 24 hours from sign-in with no idle cut", async () => {
+    expect(await verify(SECRET, await issue(SECRET, T, T), T + 24 * 3600 - 60)).not.toBeNull();   // unused for ~24 h
+    expect(await verify(SECRET, await issue(SECRET, T, T), T + 30 * 60 + 1)).not.toBeNull();     // the old 30-min cut is gone
   });
-  it("ends 8 hours after sign-in even when used", async () => {
-    expect(await verify(SECRET, await issue(SECRET, T, T + 8 * 3600 - 60), T + 8 * 3600 + 1)).toBeNull();
+  it("ends 24 hours after sign-in even when used", async () => {
+    expect(await verify(SECRET, await issue(SECRET, T, T + 24 * 3600 - 60), T + 24 * 3600 + 1)).toBeNull();
   });
   it("refuses a tampered or foreign token", async () => {
     const tok = await issue(SECRET, T, T);

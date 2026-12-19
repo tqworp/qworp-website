@@ -1,7 +1,7 @@
 // PR-136: the dashboard's gate in front of the page (the page verifies the session again; this layer is optimistic, as
 // Next's guidance says). Signed out: /dashboard is rewritten to a path that does not exist, so the visitor gets the
-// site's ordinary 404 -- same body, same headers -- and no sign that the page exists. Signed in: the rolling (30-min
-// idle) session is refreshed and the response is marked never-cache, never-index.
+// site's ordinary 404 -- same body, same headers -- and no sign that the page exists. Signed in: the 24-hour session
+// (PR-158) is re-sent with its remaining lifetime and the response is marked never-cache, never-index.
 import { NextRequest, NextResponse } from "next/server";
 import { ABSOLUTE_SECONDS, SESSION_COOKIE } from "@/lib/dash/config";
 import { issue, sessionCookie, verify } from "@/lib/dash/session";
