@@ -30,6 +30,8 @@ export const panelWriteConfig = () => ({
 export const SNAPSHOT_KEY = "ops/dashboard/snapshot.json";
 export const SESSION_COOKIE = "__Host-qd_session";
 export const LOGIN_COOKIE = "__Host-qd_login";
-export const IDLE_SECONDS = 30 * 60;
-export const ABSOLUTE_SECONDS = 8 * 60 * 60;
+// PR-158 go note 1: a viewing session lasts 24 hours from sign-in; using the page does not end it early, and nothing
+// extends it past 24 hours. Switches still need a fresh Google sign-in (nonce) and the Telegram yes.
+export const ABSOLUTE_SECONDS = 24 * 60 * 60;
+export const IDLE_SECONDS = ABSOLUTE_SECONDS;
 export const STALE_SECONDS = 30 * 60;

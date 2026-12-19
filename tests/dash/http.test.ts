@@ -70,10 +70,13 @@ describe("signed out", () => {
     expect(d.headers.get("x-robots-tag")).toBe(n.headers.get("x-robots-tag"));
     expect(db).not.toContain(FAKE_NAME); expect(db).not.toContain("Accounts");
   });
-  it("an idle (31 min) or expired (8 h) session is the same 404", async () => {
+  it("PR-158 go note 1 (4): a session past 24 hours, a cleared cookie or no cookie is the same 404", async () => {
     const t = now();
-    expect((await get("/dashboard", await sess(t - 3600, t - 31 * 60))).status).toBe(404);
-    expect((await get("/dashboard", await sess(t - 9 * 3600, t - 60))).status).toBe(404);
+    const n = strip(await (await get("/no-such-page-at-all")).text());
+    for (const c of [await sess(t - 25 * 3600, t - 60), "__Host-qd_session=", undefined]) {
+      const r = await get("/dashboard", c);
+      expect(r.status).toBe(404); expect(strip(await r.text())).toBe(n);
+    }
   });
   it("a forged cookie is the same 404", async () => {
     expect((await get("/dashboard", "__Host-qd_session=eyJhbGciOiJIUzI1NiJ9.e30.x")).status).toBe(404);
@@ -99,7 +102,7 @@ describe("signed in", () => {
     expect(b2Requests.at(-1)?.auth.startsWith("AWS4-HMAC-SHA256")).toBe(true);    // read server-side, signed
     const setc = r.headers.get("set-cookie") || "";
     expect(setc).toContain("__Host-qd_session="); expect(setc).toMatch(/HttpOnly/i); expect(setc).toMatch(/Secure/i);
-    expect(setc).toMatch(/SameSite=Strict/i); expect(setc).not.toContain(FAKE_NAME);
+    expect(setc).toMatch(/SameSite=Lax/i); expect(setc).not.toContain(FAKE_NAME);
   });
   it("PR-158: the design's own header (Controls, Accounts; no Activity), public header and footer hidden by dashboard-only CSS", async () => {
     const t = now();
@@ -144,6 +147,51 @@ describe("signed in", () => {
     const inputs = html.match(/<input[^>]*>/g) || [];
     expect(inputs.every((i) => /type="hidden"/.test(i) && /name="(account|sleeve|on)"/.test(i))).toBe(true);
     expect(html).not.toMatch(/<select|<textarea/);
+  });
+});
+
+describe("keep me signed in to view (PR-158 go note 1)", () => {
+  const post = (path: string, body: Record<string, string>, h: Record<string, string> = {}) =>
+    fetch(BASE + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body),
+      headers: { "content-type": "application/x-www-form-urlencoded", ...h } });
+  const maxAge = (setc: string) => {                       // this cookie's own attributes (Expires holds a comma)
+    const own = setc.slice(setc.indexOf("__Host-qd_session=")).split(/,\s*__Host-/)[0];
+    return Number(own.match(/Max-Age=(\d+)/i)?.[1]);
+  };
+  it("(1) a signed session cookie for 24 hours: HttpOnly, Secure, SameSite=Lax; reopening a day-old unused session needs no sign-in", async () => {
+    const t = now();
+    const fresh = await get("/dashboard", await sess(t - 5, t - 5));
+    expect(fresh.status).toBe(200);
+    const setc = fresh.headers.get("set-cookie") || "";
+    expect(setc).toMatch(/HttpOnly/i); expect(setc).toMatch(/Secure/i); expect(setc).toMatch(/SameSite=Lax/i);
+    expect(maxAge(setc)).toBeGreaterThan(24 * 3600 - 60); expect(maxAge(setc)).toBeLessThanOrEqual(24 * 3600);
+    const old = await get("/dashboard", await sess(t - 23 * 3600, t - 23 * 3600));   // signed in 23 h ago, not used since
+    expect(old.status).toBe(200);
+    expect(maxAge(old.headers.get("set-cookie") || "")).toBeLessThanOrEqual(3600);    // never extended past 24 h
+    const again = await get("/dashboard", await sess(t - 2 * 3600, t - 2 * 3600));     // the old 30-min idle cut is gone
+    expect(again.status).toBe(200);
+  });
+  it("(2) the viewing session alone files no switch: a toggle only starts a fresh Google sign-in with its nonce", async () => {
+    const t = now(), before = puts.length;
+    const r = await post("/api/panel/switch", { account: "A3", sleeve: "hand_copy", on: "on" },
+      { cookie: await sess(t - 60, t - 30), origin: BASE, "x-forwarded-for": "192.0.2.61" });
+    expect(r.status).toBe(303); expect(new URL(r.headers.get("location") || "").origin).toBe("https://accounts.google.com");
+    expect(new URL(r.headers.get("location") || "").searchParams.get("nonce")).toMatch(/^[0-9a-f]{64}$/);
+    const cb = await get("/api/auth/callback?state=x&code=y", await sess(t - 60, t - 30));   // a session is no switch sign-in
+    expect(cb.status).toBe(404);
+    expect(puts.length).toBe(before);
+  });
+  it("(3) sign out clears the session cookie at once, and the page is the 404 right after", async () => {
+    const t = now();
+    const r = await post("/api/auth/logout", {}, { cookie: await sess(t - 60, t - 30) });
+    expect(r.status).toBe(303);
+    const setc = r.headers.get("set-cookie") || "";
+    expect(setc).toMatch(/__Host-qd_session=;/); expect(maxAge(setc)).toBe(0);
+    expect((await get("/dashboard", "__Host-qd_session=")).status).toBe(404);
+  });
+  it("(3) only the allowed email can hold one: a refused sign-in sets no session cookie", async () => {
+    const r = await get("/api/auth/callback?state=x&code=y", "__Host-qd_login=s.n.v");
+    expect(r.status).toBe(404); expect(r.headers.get("set-cookie") || "").not.toMatch(/__Host-qd_session=[^;]/);
   });
 });
 

@@ -1,5 +1,6 @@
 // Session: a signed (HS256) cookie holding only the sign-in time and the last-seen time. No name, no email.
-// Idle timeout 30 min, absolute 8 h. Cookie: __Host-, httpOnly, Secure, SameSite=Strict, Path=/.
+// PR-158 go note 1: 24 hours from sign-in (no idle cut). Cookie: __Host-, httpOnly, Secure, SameSite=Lax, Path=/.
+// Lax: sent when /dashboard is opened from a link or a bookmark (a top-level GET); never on another site's POST.
 import { SignJWT, jwtVerify } from "jose";
 import { ABSOLUTE_SECONDS, IDLE_SECONDS, SESSION_COOKIE } from "./config";
 
@@ -42,7 +43,7 @@ export const sessionCookie = (value: string, maxAge: number) => ({
   value,
   httpOnly: true,
   secure: true,
-  sameSite: "strict" as const,
+  sameSite: "lax" as const,
   path: "/",
   maxAge,
 });

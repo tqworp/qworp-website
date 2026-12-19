@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   }
   if (!ok) return fail("not the allowed account");
   const now = Math.floor(Date.now() / 1000);
-  // A same-site hop: a SameSite=Strict cookie set here is sent on the next, same-site navigation.
+  // PR-158 go note 1: the 24-hour viewing session (SameSite=Lax), issued only after the allowed-email check above.
   const r = page('<meta http-equiv="refresh" content="0;url=/dashboard"><p><a href="/dashboard">Continue</a></p>');
   r.cookies.set(sessionCookie(await issue(c.sessionSecret, now, now), ABSOLUTE_SECONDS));
   r.cookies.delete(LOGIN_COOKIE);
@@ -64,7 +64,7 @@ async function switchCallback(req: NextRequest, p: NonNullable<Awaited<ReturnTyp
     return fail(`error ${(e as Error).name}`);
   }
   const r = page('<meta http-equiv="refresh" content="0;url=/dashboard#controls"><p><a href="/dashboard#controls">Continue</a></p>');
-  r.cookies.set({ name: LASTREQ_COOKIE, value: p.id, httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 86400 });
+  r.cookies.set({ name: LASTREQ_COOKIE, value: p.id, httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 86400 });
   r.cookies.delete(SWITCH_COOKIE);
   return r;
 }
