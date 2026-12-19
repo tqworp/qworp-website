@@ -80,7 +80,7 @@ function LastDone({ last }: { last: Result }) {
   );
 }
 
-function Grid_({ g, w }: { g: Grid; w: Waiting | null }) {
+function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string | null }) {
   const accts = g.accounts.filter((a) => a.status === "open");
   const colW = `${Math.floor(76 / Math.max(1, accts.length))}%`;
   return (
@@ -100,7 +100,7 @@ function Grid_({ g, w }: { g: Grid; w: Waiting | null }) {
                 {SLEEVE_SUB[s.key] ? <div className="m qd-sub">{SLEEVE_SUB[s.key]}</div> : null}
               </th>
               {accts.map((a) => {
-                const u = cellUi(s, g.cells[a.label]?.[s.key], a, w);
+                const u = cellUi(s, g.cells[a.label]?.[s.key], a, w, blocked);
                 if (u.kind === "text") return <td key={a.label}><span className="m">{u.label}</span></td>;
                 const aria = `${a.label} ${s.title.toLowerCase()}, ${u.label.toLowerCase()}`;
                 const knob = (
@@ -156,7 +156,7 @@ export default async function Dashboard() {
           ? <p className="qd-warn">Stale: the account figures are {Math.round(snapAge / 60)} min old. They are not live.</p> : null}
       {grid == null ? <p className="qd-warn">The sleeve controls cannot be read right now.</p>
         : gridAge != null && gridAge > GRID_STALE_SECONDS
-          ? <p className="qd-warn">Stale: the sleeve states were published {Math.round(gridAge / 60)} min ago.</p> : null}
+          ? <p className="qd-warn">Stale: the sleeve states were published {Math.round(gridAge / 60)} min ago. Switches are off until the VM reports again.</p> : null}
 
       <div className="qd-tiles">
         <div className="qd-tile"><div className="qd-tile-k m">Equity, all accounts</div><div className="qd-tile-v num">{usd(t.equity, false)}</div></div>
@@ -173,7 +173,8 @@ export default async function Dashboard() {
       <p className="m qd-lede">
         Switch a sleeve on or off for an account. Each change needs your Telegram yes and takes effect at the sleeve&apos;s next cycle.
       </p>
-      {grid ? <Grid_ g={grid} w={w} /> : null}
+      {grid ? <Grid_ g={grid} w={w} blocked={gridAge == null || gridAge > GRID_STALE_SECONDS
+        ? `The VM has not reported for ${gridAge == null ? "an unknown time" : `${Math.round(gridAge / 60)} min`}; switches wait until it does` : null} /> : null}
 
       <h2 id="accounts" className="qd-h2 qd-h2-acc">Accounts</h2>
       <div className="qd-cards">

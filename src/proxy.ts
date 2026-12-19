@@ -12,7 +12,10 @@ function guard(res: NextResponse) {
   res.headers.set("cache-control", "private, no-store, max-age=0");
   res.headers.set("x-robots-tag", "noindex, nofollow, noarchive");
   res.headers.set("strict-transport-security", "max-age=63072000; includeSubDomains; preload");
-  res.headers.set("referrer-policy", "no-referrer");
+  // PR-159: same-origin, not no-referrer. Under no-referrer a browser sends "Origin: null" on the page's own form POSTs
+  // (Fetch spec), so the switch and Cancel routes' origin check refused every toggle with the 404. same-origin still
+  // sends nothing to another site (Google's sign-in gets no Referer) and lets the browser send this site's Origin.
+  res.headers.set("referrer-policy", "same-origin");
   res.headers.set("x-frame-options", "DENY");
   return res;
 }
