@@ -46,16 +46,24 @@ export async function readJson<T>(o: B2, key: string): Promise<T | null> {
   return (await r.json()) as T;
 }
 
+/** PR-159 go note 5 item 3: B2 refuses a PUT without Content-Length (HTTP 411). aws4fetch's own fetch() hands Node a
+ *  Request object, whose body goes out as a chunked stream with no length. So sign the request, then send the body
+ *  as a plain string: fetch then sets Content-Length itself. The signature covers the body's sha256 either way. */
+async function putJson(o: B2 & { writeKeyId: string; writeAppKey: string }, key: string, text: string) {
+  const signed = await client(o, o.writeKeyId, o.writeAppKey).sign(url(o, key), {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: text,
+  });
+  return fetch(signed.url, { method: "PUT", headers: signed.headers, body: text, cache: "no-store" } as RequestInit);
+}
+
 export async function putRequest(o: B2 & { writeKeyId: string; writeAppKey: string }, body: Record<string, unknown>) {
   const id = String(body.id);
   if (!UUID4.test(id)) throw new Error("bad id");
   const stamp = String(body.issued_at).replace(/[-:]/g, ""); // 2026-12-23T12:39:30Z -> 20261223T123930Z (VM lists by time)
   if (!/^\d{8}T\d{6}Z$/.test(stamp)) throw new Error("bad issued_at");
-  const r = await client(o, o.writeKeyId, o.writeAppKey).fetch(url(o, `${REQUEST_PREFIX}${stamp}_${id}.json`), {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const r = await putJson(o, `${REQUEST_PREFIX}${stamp}_${id}.json`, JSON.stringify(body));
   if (!r.ok) throw new Error(`panel request HTTP ${r.status}`);
 }
 
@@ -66,11 +74,8 @@ export async function putCancel(o: B2 & { writeKeyId: string; writeAppKey: strin
   const cid = crypto.randomUUID();
   const stamp = issuedAt.replace(/[-:]/g, "");
   if (!/^\d{8}T\d{6}Z$/.test(stamp)) throw new Error("bad issued_at");
-  const r = await client(o, o.writeKeyId, o.writeAppKey).fetch(url(o, `${REQUEST_PREFIX}${stamp}_cancel-${cid}.json`), {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: cid, cancel: target, issued_at: issuedAt }),
-  });
+  const r = await putJson(o, `${REQUEST_PREFIX}${stamp}_cancel-${cid}.json`,
+    JSON.stringify({ id: cid, cancel: target, issued_at: issuedAt }));
   if (!r.ok) throw new Error(`panel cancel HTTP ${r.status}`);
 }
 
