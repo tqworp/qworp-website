@@ -73,3 +73,33 @@ describe("PR-159 go note 4: the callback logs its own error text only", () => {
       expect(OWN.test(no)).toBe(false);
   });
 });
+
+describe("PR-159 go note 5 item 3: panel B2 writes carry Content-Length", () => {
+  // Next.js's fetch rebuilds a Request input from its body stream, which goes out chunked with no length, and B2
+  // refuses that (HTTP 411). The writes must hand fetch a URL and a plain string body.
+  const O = { b2Endpoint: "https://s3.example.test", b2Region: "us-east-005", b2Bucket: "b", b2KeyId: "r", b2AppKey: "r",
+    writeKeyId: "w", writeAppKey: "w" };
+  const capture = async (run: () => Promise<unknown>) => {
+    const calls: { input: unknown; init?: RequestInit }[] = [];
+    const og = globalThis.fetch;
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => { calls.push({ input, init }); return new Response("ok"); }) as typeof fetch;
+    try { await run(); } finally { globalThis.fetch = og; }
+    return calls;
+  };
+  it("putRequest and putCancel send a string body, not a Request", async () => {
+    const { putRequest, putCancel } = await import("@/lib/dash/panel");
+    const id = "0b0c8a36-1d2e-4f3a-9b4c-5d6e7f8a9b0c";
+    const calls = await capture(async () => {
+      await putRequest(O, { id, issued_at: "2026-12-20T06:15:29Z" });
+      await putCancel(O, id, "2026-12-20T06:15:29Z");
+    });
+    expect(calls).toHaveLength(2);
+    for (const c of calls) {
+      expect(c.input instanceof Request).toBe(false);
+      expect(typeof c.init?.body).toBe("string");
+      expect(c.init?.method).toBe("PUT");
+      expect(new Headers(c.init?.headers).get("authorization")).toMatch(/^AWS4-HMAC-SHA256 /);
+    }
+    expect(String(calls[0].input)).toContain(`/b/ops/dashboard/panel/requests/20261220T061529Z_${id}.json`);
+  });
+});
