@@ -24,6 +24,7 @@ let served: object = fixture;
 const b2Requests: { url: string; auth: string }[] = [];
 const puts: { url: string; body: string }[] = [];
 const WAIT_ID = "3f2b6c1e-9a4d-4b7e-8c21-5d6e7f8a9b0c";
+const REFUSED_ID = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"; // PR-160 go note 2 Part A: refused at the token check
 const waitResult = { id: WAIT_ID, status: "waiting for the founder's Telegram yes", at: "2026-12-23T12:31:05Z", account: "A3",
   sleeve: "hand_copy", on: false, code: "K7Q2", expires_at: "2026-12-23T12:41:05Z" };
 const now = () => Math.floor(Date.now() / 1000);
@@ -40,6 +41,9 @@ beforeAll(async () => {
     } else if (req.url === `/fake-bucket-name/ops/dashboard/panel/results/${WAIT_ID}.json` && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(waitResult));
+    } else if (req.url === `/fake-bucket-name/ops/dashboard/panel/results/${REFUSED_ID}.json` && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: REFUSED_ID, status: "refused", at: "2026-12-20T09:39:18Z", why: "token: not the allowed Google account" }));
     } else if (req.method === "PUT" && (req.url || "").startsWith("/fake-bucket-name/ops/dashboard/panel/requests/")
       && String(req.headers.authorization).includes(ENV.DASH_PANEL_B2_KEY_ID)) {
       let body = ""; req.on("data", (d) => (body += d));
@@ -281,6 +285,14 @@ describe("waiting request and Cancel (PR-158)", () => {
     expect(html).toContain("yes K7Q2 A3 hand_copy off"); expect(html).toContain("expires at 12:41 UTC");
     expect(html).toContain("Cancel request"); expect(html).toMatch(new RegExp(`name="id" value="${WAIT_ID}"`));
     expect(html).toContain("Awaiting your yes"); expect(html).toMatch(/http-equiv="refresh"/i);
+  });
+  it("PR-160 go note 2 Part A: a request refused at the token check shows its reason, never 'undefined'", async () => {
+    const t = now();
+    const html = (await (await get("/dashboard", `${await sess(t - 60, t - 30)}; __Host-qd_lastreq=${REFUSED_ID}`)).text()).replace(/<!-- -->/g, "");
+    expect(html).toContain("Last request: your switch, refused (token: not the allowed Google account)");
+    const line = html.match(/<p class="qd-last m">([^<]*)<\/p>/)?.[1] ?? "";   // the rendered line only
+    expect(line).toContain("refused (token: not the allowed Google account)"); expect(line).not.toContain("undefined");
+    expect(html).not.toMatch(/http-equiv="refresh"/i);
   });
   it("Cancel needs the session, this origin and the browser's own request id; else the ordinary 404", async () => {
     const t = now(), s = await sess(t - 60, t - 30);

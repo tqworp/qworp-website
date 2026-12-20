@@ -74,7 +74,10 @@ function Banner({ w, grid, now }: { w: Waiting; grid: Grid | null; now: number }
 function LastDone({ last }: { last: Result }) {
   return (
     <p className="qd-last m">
-      Last request: {last.account} {last.sleeve} {last.on ? "on" : "off"}, {last.status}
+      {/* PR-160 go note 2 Part A: a request refused before it is read (e.g. at the token check) carries no account or
+          sleeve; say so instead of showing "undefined undefined off". */}
+      Last request: {last.account && last.sleeve ? `${last.account} ${last.sleeve} ${last.on ? "on" : "off"}` : "your switch"},{" "}
+      {last.status}
       {last.why ? ` (${last.why})` : ""} · {stamp(last.at)}
     </p>
   );
