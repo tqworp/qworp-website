@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ABSOLUTE_SECONDS, dashConfig, LOGIN_COOKIE, panelWriteConfig } from "@/lib/dash/config";
 import { allowed, exchange } from "@/lib/dash/google";
 import { issue, sessionCookie } from "@/lib/dash/session";
-import { LASTREQ_COOKIE, nonceFor, openPending, putRequest, SWITCH_COOKIE } from "@/lib/dash/panel";
+import { LASTREQ_COOKIE, nonceOf, openPending, putRequest, SWITCH_COOKIE } from "@/lib/dash/panel";
 
 const page = (body: string, status = 200) =>
   new NextResponse(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">${body}`, {
@@ -63,10 +63,11 @@ async function switchCallback(req: NextRequest, p: NonNullable<Awaited<ReturnTyp
   try {
     const idt = await exchange({ code, verifier: p.verifier, clientId: c.googleClientId, clientSecret: c.googleClientSecret,
       redirectUri: `${c.baseUrl}/api/auth/callback` });
-    const nonce = await nonceFor(p);
+    const nonce = await nonceOf(p); // one switch, or the "all" list (PR-160 go note 8)
     if (!(await allowed(idt, { clientId: c.googleClientId, nonce, allowedEmail: c.allowedEmail }))) return fail("not the allowed account");
-    await putRequest({ ...c, ...panelWriteConfig() },
-      { id: p.id, account: p.account, sleeve: p.sleeve, on: p.on, issued_at: p.issued_at, id_token: idt });
+    await putRequest({ ...c, ...panelWriteConfig() }, p.items
+      ? { id: p.id, items: p.items, on: p.on, issued_at: p.issued_at, id_token: idt }
+      : { id: p.id, account: p.account, sleeve: p.sleeve, on: p.on, issued_at: p.issued_at, id_token: idt });
   } catch (e) {
     // PR-159 go note 4: the reason, not only the type. Every message here is this code's own text with an HTTP status
     // ("token exchange HTTP 400", "panel request HTTP 403", "no id_token", ...) -- never a key, token or address.
