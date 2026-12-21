@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
 import { issue } from "@/lib/dash/session";
 import { fixture, fixture156, FAKE_NAME, panelGrid } from "./fixture";
-import { nonceFor, openPending } from "@/lib/dash/panel";
+import { allItems, nonceFor, nonceForAll, openPending, type Grid } from "@/lib/dash/panel";
 
 const PORT = 3999, B2PORT = 3998, BASE = `http://127.0.0.1:${PORT}`;
 const SECRET = Buffer.alloc(48, 3).toString("base64");
@@ -21,6 +21,7 @@ const SECRETS = [ENV.DASH_GOOGLE_CLIENT_SECRET, SECRET, ENV.DASH_B2_KEY_ID, ENV.
   ENV.DASH_B2_ENDPOINT, "founder@example.com", ENV.DASH_PANEL_B2_KEY_ID, ENV.DASH_PANEL_B2_APP_KEY];
 let srv: ChildProcess, b2: http.Server, logs = "";
 let served: object = fixture;
+let gridFeatures: string[] = ["cancel"]; // PR-160 go note 8: "all" switched on by its own tests below
 const b2Requests: { url: string; auth: string }[] = [];
 const puts: { url: string; body: string }[] = [];
 const WAIT_ID = "3f2b6c1e-9a4d-4b7e-8c21-5d6e7f8a9b0c";
@@ -37,7 +38,7 @@ beforeAll(async () => {
       res.end(JSON.stringify({ ...served, generated_at: new Date().toISOString() }));
     } else if (req.url === "/fake-bucket-name/ops/dashboard/panel/grid.json" && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ...panelGrid, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }));
+      res.end(JSON.stringify({ ...panelGrid, features: gridFeatures, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }));
     } else if (req.url === `/fake-bucket-name/ops/dashboard/panel/results/${WAIT_ID}.json` && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(waitResult));
@@ -313,5 +314,58 @@ describe("waiting request and Cancel (PR-158)", () => {
     const b = JSON.parse(puts[0].body);
     expect(Object.keys(b).sort()).toEqual(["cancel", "id", "issued_at"]); expect(b.cancel).toBe(WAIT_ID);
     expect(puts[0].url).toContain(`_cancel-${b.id}.json`);
+  });
+});
+
+describe("all on / all off (PR-160 go note 8)", () => {
+  const post = (path: string, body: Record<string, string>, h: Record<string, string> = {}) =>
+    fetch(BASE + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body),
+      headers: { "content-type": "application/x-www-form-urlencoded", ...h } });
+  it("hidden and refused until the VM's grid advertises \"all\"", async () => {
+    gridFeatures = ["cancel"];
+    const t = now(), c = await sess(t - 60, t - 30);
+    const html = await (await get("/dashboard", c)).text();
+    expect(html).not.toContain("/api/panel/switch-all");
+    expect((await post("/api/panel/switch-all", { scope: "A3", on: "on" },
+      { cookie: c, origin: BASE, "x-forwarded-for": "192.0.2.31" })).status).toBe(404);
+  });
+  it("with \"all\": one control per account and one for every account, posting only scope and on", async () => {
+    gridFeatures = ["cancel", "all"];
+    const t = now();
+    const html = (await (await get("/dashboard", await sess(t - 60, t - 30))).text()).replace(/<!-- -->/g, "");
+    expect(html).toContain("All accounts");
+    const scopes = [...html.matchAll(/name="scope" value="([^"]+)"/g)].map((m) => m[1]);
+    expect(scopes).toContain("*"); expect(scopes).toContain("A3");
+    const inputs = html.match(/<input[^>]*>/g) || [];
+    expect(inputs.every((i) => /type="hidden"/.test(i) && /name="(account|sleeve|on|scope)"/.test(i))).toBe(true);
+    const actions = [...html.matchAll(/<form[^>]*action="([^"]+)"/g)].map((m) => m[1]);
+    expect(actions.every((a) => ["/api/auth/logout", "/api/panel/switch", "/api/panel/switch-all"].includes(a))).toBe(true);
+    gridFeatures = ["cancel"];
+  });
+  it("needs the session, this origin, a known scope and on/off; else the ordinary 404", async () => {
+    gridFeatures = ["cancel", "all"];
+    const t = now(), c = await sess(t - 60, t - 30), ok = { scope: "A3", on: "on" };
+    expect((await post("/api/panel/switch-all", ok, { origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/switch-all", ok, { cookie: c, origin: "https://evil.example" })).status).toBe(404);
+    expect((await post("/api/panel/switch-all", { ...ok, scope: "A9" }, { cookie: c, origin: BASE, "x-forwarded-for": "192.0.2.32" })).status).toBe(404);
+    expect((await post("/api/panel/switch-all", { ...ok, on: "maybe" }, { cookie: c, origin: BASE, "x-forwarded-for": "192.0.2.33" })).status).toBe(404);
+    gridFeatures = ["cancel"];
+  });
+  it("a valid press starts one Google sign-in whose nonce signs exactly the list and direction", async () => {
+    gridFeatures = ["cancel", "all"];
+    const t = now();
+    const r = await post("/api/panel/switch-all", { scope: "*", on: "on" },
+      { cookie: await sess(t - 60, t - 30), origin: BASE, "x-forwarded-for": "192.0.2.34" });
+    gridFeatures = ["cancel"];
+    expect(r.status).toBe(303);
+    const loc = new URL(r.headers.get("location") || "");
+    expect(loc.origin).toBe("https://accounts.google.com");
+    const setc = r.headers.get("set-cookie") || "";
+    const p = await openPending(SECRET, setc.match(/__Host-qd_switch=([^;]+)/)![1], now());
+    const want = allItems({ ...(panelGrid as unknown as Grid), features: ["cancel", "all"] }, "*", true);
+    expect(want.length).toBeGreaterThan(0);
+    expect(p && { a: p.account, items: p.items, on: p.on }).toEqual({ a: "all", items: want, on: true });
+    expect(loc.searchParams.get("nonce")).toBe(await nonceForAll({ ...p!, items: p!.items! }));
+    expect(loc.toString()).not.toContain("hand_copy");
   });
 });

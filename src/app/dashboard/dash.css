@@ -38,6 +38,12 @@ body:has(.qd) { margin: 0; background: #0B0B14; }
 .qd .qd-banner-sub { font-size: 14px; color: #E6D3A3; margin-top: 4px; line-height: 1.5; }
 .qd .qd-cancel { height: 44px; padding: 0 20px; border-radius: 8px; border: 1px solid #5C4A1E; background: none; color: #F2F1F7; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .qd .qd-cancel:hover { background: #2A2314; }
+/* PR-160 go note 8: all on / all off */
+.qd .qd-allrow { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 14px; }
+.qd .qd-all { display: flex; flex-wrap: wrap; gap: 6px; }
+.qd .qd-allbtn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #4A4A68; background: none; color: #F2F1F7; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.qd .qd-allbtn:hover:not(:disabled) { background: #1B1B2B; }
+.qd .qd-allbtn:disabled { opacity: 0.45; cursor: default; }
 .qd .qd-last { margin: 24px 0 0; font-size: 14px; line-height: 1.5; }
 .qd .qd-h2 { font-family: var(--font-grotesk), "Space Grotesk", Arial, sans-serif; font-size: 24px; font-weight: 600; margin: 48px 0 6px; }
 .qd .qd-h2-acc { margin-bottom: 20px; }

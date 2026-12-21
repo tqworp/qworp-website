@@ -26,14 +26,14 @@ export const SLEEVE_SUB: Record<string, string> = {
 };
 
 export type Waiting = { id: string; account?: string; sleeve?: string; on?: boolean; kind: "filed" | "yes" | "guard";
-  code?: string; expiresAt?: string; why?: string };
+  code?: string; expiresAt?: string; why?: string; n?: number | null }; // n: an "all" request's switch count (go note 8)
 
 /** The request in the founder's cookie that has not run yet: filed (no answer), waiting for the yes, or approved and
  *  waiting out a guard window. Anything else (applied, refused, expired, cancelled, no change, stopped) is done. */
 export function waitingOf(lastId: string | null, last: Result | null): Waiting | null {
   if (!lastId) return null;
   if (!last) return { id: lastId, kind: "filed" };
-  const base = { id: lastId, account: last.account, sleeve: last.sleeve, on: last.on };
+  const base = { id: lastId, account: last.account, sleeve: last.sleeve, on: last.on, n: last.n };
   if (/^waiting for the founder/.test(last.status)) {
     const exp = last.expires_at
       ?? new Date(Date.parse(last.at) + ASK_TTL_S * 1000).toISOString().replace(/\.\d+Z$/, "Z");

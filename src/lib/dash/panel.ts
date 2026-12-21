@@ -28,11 +28,15 @@ export type Grid = {
   sleeves: { key: string; title: string; switchable: boolean }[];
   cells: Record<string, Record<string, Cell>>;
   venue?: Record<string, { equity: number | null; unclaimed?: Record<string, unknown> }>;
-  features?: string[]; // PR-158: "cancel" once the VM reads Cancel requests
+  features?: string[]; // PR-158: "cancel" once the VM reads Cancel requests; PR-160 go note 8: "all" (one request, several switches)
 };
 export type Result = { id: string; status: string; at: string; why?: string; account?: string; sleeve?: string; on?: boolean;
-  code?: string; done?: string[]; live_at?: string; expires_at?: string; preflight?: { check: string; level: string; why: string }[] };
-export type Pending = { id: string; account: string; sleeve: string; on: boolean; issued_at: string; state: string; verifier: string };
+  code?: string; done?: string[]; live_at?: string; expires_at?: string; preflight?: { check: string; level: string; why: string }[];
+  n?: number | null; items?: Item[]; not_run?: string[] };
+export type Item = { account: string; sleeve: string };
+/** One switch (account + sleeve), or PR-160 go note 8's "all": items set, account "all", sleeve "". */
+export type Pending = { id: string; account: string; sleeve: string; on: boolean; issued_at: string; state: string; verifier: string;
+  items?: Item[] };
 
 type B2 = { b2Endpoint: string; b2Region: string; b2Bucket: string; b2KeyId: string; b2AppKey: string };
 const url = (o: B2, key: string) => `${o.b2Endpoint.replace(/\/$/, "")}/${encodeURIComponent(o.b2Bucket)}/${key}`;
@@ -86,6 +90,34 @@ export async function nonceFor(p: { id: string; account: string; sleeve: string;
   const s = `${p.id}|${p.account}|${p.sleeve}|${p.on ? "on" : "off"}|${p.issued_at}`;
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return Buffer.from(new Uint8Array(d)).toString("hex");
+}
+
+/** PR-160 go note 8: must equal request.nonce_for_all on the VM: sha256(id|all|A1:straddle,A3:hand_copy|on|issued_at),
+ *  items in order. The token then signs exactly this list and direction. */
+export async function nonceForAll(p: { id: string; items: Item[]; on: boolean; issued_at: string }) {
+  const s = `${p.id}|all|${p.items.map((i) => `${i.account}:${i.sleeve}`).join(",")}|${p.on ? "on" : "off"}|${p.issued_at}`;
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Buffer.from(new Uint8Array(d)).toString("hex");
+}
+
+export const nonceOf = (p: Pending) => (p.items ? nonceForAll({ ...p, items: p.items }) : nonceFor(p));
+
+export const MAX_ITEMS = 60; // the VM refuses more (request.py MAX_ITEMS)
+const ON_STATE = new Set(["on", "armed", "live", "halted"]);
+
+/** PR-160 go note 8: the switches an "all on" / "all off" press names: every askable cell of the account (or of every
+ *  open account for "*") whose state is not already the one asked. "On" from off or dry; "off" from on or halted.
+ *  The VM checks each again, pre-flights them together and asks one Telegram yes. */
+export function allItems(g: Grid, scope: string, on: boolean): Item[] {
+  const accts = g.accounts.filter((a) => a.status === "open" && (scope === "*" || a.label === scope));
+  const out: Item[] = [];
+  for (const a of accts)
+    for (const s of g.sleeves) {
+      const c = g.cells[a.label]?.[s.key];
+      if (!c || !c.switchable || !askable(g, a.label, s.key) || c.state === "not set up" || c.state === "unknown") continue;
+      if (on ? !ON_STATE.has(c.state) : ON_STATE.has(c.state)) out.push({ account: a.label, sleeve: s.key });
+    }
+  return out;
 }
 
 export const isoSeconds = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");

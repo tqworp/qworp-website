@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, UUID4, type Grid, type Result } from "@/lib/dash/panel";
+import { allItems, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, UUID4, type Grid, type Result } from "@/lib/dash/panel";
 import { readSnapshot, type Snapshot } from "@/lib/dash/snapshot";
 import {
   cards, cellUi, dayMonth, signedPct, signedUsd, SLEEVE_SUB, stamp, tiles, tone, usd, waitingOf, type Waiting,
@@ -43,11 +43,14 @@ const age = (iso: string | undefined, now: number) => (iso ? now - Math.floor(Da
 const sleeveTitle = (g: Grid, key?: string) => g.sleeves.find((s) => s.key === key)?.title ?? key ?? "";
 
 function Banner({ w, grid, now }: { w: Waiting; grid: Grid | null; now: number }) {
-  const what = w.account ? `${w.account} · ${grid ? sleeveTitle(grid, w.sleeve) : w.sleeve} → ${w.on ? "On" : "Off"}` : "Request filed";
+  const isAll = w.account === "all"; // PR-160 go note 8: one request naming several switches
+  const what = isAll ? `All · ${w.sleeve} → ${w.on ? "On" : "Off"}`
+    : w.account ? `${w.account} · ${grid ? sleeveTitle(grid, w.sleeve) : w.sleeve} → ${w.on ? "On" : "Off"}` : "Request filed";
   let text: string;
   if (w.kind === "yes") {
     const left = Math.max(0, Math.ceil((Date.parse(w.expiresAt!) / 1000 - now) / 60));
-    text = `Reply on Telegram to the panel bot: yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}. ` +
+    const yes = isAll ? `yes ${w.code} all ${w.n} ${w.on ? "on" : "off"}` : `yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}`;
+    text = `Reply on Telegram to the panel bot: ${yes}. ` +
       `This request expires at ${w.expiresAt!.slice(11, 16)} UTC (in ${left} ${left === 1 ? "minute" : "minutes"}).`;
   } else if (w.kind === "guard") {
     text = `Approved. It runs when the guard window ends (${w.why?.replace(/^approved; /, "")}).`;
@@ -83,10 +86,40 @@ function LastDone({ last }: { last: Result }) {
   );
 }
 
+// PR-160 go note 8: "All on" / "All off" for one account or every open account. Shown only while the VM's grid
+// advertises "all"; each press names the cells not already in that state, and the VM asks one Telegram yes for them all.
+function AllForms({ g, scope, w, blocked, label }: { g: Grid; scope: string; w: Waiting | null; blocked: string | null; label: string }) {
+  return (
+    <div className="qd-all">
+      {(["on", "off"] as const).map((d) => {
+        const n = allItems(g, scope, d === "on").length;
+        const off = !!w || !!blocked || n === 0;
+        const why = w ? "Another request is waiting" : blocked ? blocked : n === 0 ? `Nothing to switch ${d}` : `${n} switch${n === 1 ? "" : "es"}, one Telegram yes`;
+        return (
+          <form key={d} method="post" action="/api/panel/switch-all">
+            <input type="hidden" name="scope" value={scope} />
+            <input type="hidden" name="on" value={d} />
+            <button type="submit" className="qd-allbtn" disabled={off} title={why}
+              aria-label={`Turn every switchable sleeve ${d} for ${label}${off ? ` (${why})` : ""}`}>All {d}{n ? ` (${n})` : ""}</button>
+          </form>
+        );
+      })}
+    </div>
+  );
+}
+
 function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string | null }) {
   const accts = g.accounts.filter((a) => a.status === "open");
+  const all = !!g.features?.includes("all");
   const colW = `${Math.floor(76 / Math.max(1, accts.length))}%`;
   return (
+    <>
+    {all ? (
+      <div className="qd-allrow">
+        <span className="m">All accounts</span>
+        <AllForms g={g} scope="*" w={w} blocked={blocked} label="every account" />
+      </div>
+    ) : null}
     <div className="qd-tablebox">
       <table className="t">
         <thead>
@@ -128,8 +161,17 @@ function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string 
             </tr>
           ))}
         </tbody>
+        {all ? (
+          <tfoot>
+            <tr>
+              <th scope="row"><div className="qd-sleeve">All sleeves</div></th>
+              {accts.map((a) => <td key={a.label}><AllForms g={g} scope={a.label} w={w} blocked={blocked} label={a.label} /></td>)}
+            </tr>
+          </tfoot>
+        ) : null}
       </table>
     </div>
+    </>
   );
 }
 
