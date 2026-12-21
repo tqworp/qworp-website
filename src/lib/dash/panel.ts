@@ -152,6 +152,24 @@ export async function nonceForAll(p: { id: string; items: Item[]; on: boolean; i
 
 export const nonceOf = (p: Pending) => (p.items ? nonceForAll({ ...p, items: p.items }) : nonceFor(p));
 
+/** The request the sign-in callback files for the VM: one switch, or go note 8's "all". The size (and, for one switch,
+ *  the weekend) go in exactly when the nonce signed them: nonceOf above and request.py on the VM both append them.
+ *  PR-160 go note 11 item 4a: the "all" body used to drop the size, so an "all on 0.5x" would have failed the VM's
+ *  nonce check (or never carried its size at all). */
+export function requestBody(p: Pending, idToken: string): Record<string, unknown> {
+  const size = p.size != null ? { size: p.size } : {};
+  return p.items
+    ? { id: p.id, items: p.items, on: p.on, issued_at: p.issued_at, id_token: idToken, ...size }
+    : { id: p.id, account: p.account, sleeve: p.sleeve, on: p.on, issued_at: p.issued_at, id_token: idToken, ...size,
+        ...(p.weekend != null ? { weekend: p.weekend } : {}) };
+}
+
+/** Go note 11 item 4a: an "all on" may carry a size only while the grid advertises "size" and at least one of its items
+ *  is a sized cell (the VM: check_size, "an all request's size applies to its sizeable items and needs at least one"). */
+export function allSizeable(g: Grid, items: Item[]): boolean {
+  return items.some((i) => sizeable(g, i.account, i.sleeve));
+}
+
 export const MAX_ITEMS = 60; // the VM refuses more (request.py MAX_ITEMS)
 const ON_STATE = new Set(["on", "armed", "live", "halted"]);
 

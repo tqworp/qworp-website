@@ -10,7 +10,7 @@ import { authUrl, pkceChallenge, random } from "@/lib/dash/google";
 import { allow } from "@/lib/dash/ratelimit";
 import { verify } from "@/lib/dash/session";
 import {
-  allItems, GRID_KEY, isoSeconds, MAX_ITEMS, nonceForAll, readJson, sealPending, SWITCH_COOKIE, type Grid,
+  allItems, allSizeable, GRID_KEY, isoSeconds, MAX_ITEMS, nonceForAll, parseSize, readJson, sealPending, SWITCH_COOKIE, type Grid,
 } from "@/lib/dash/panel";
 
 const notFound = () =>
@@ -41,8 +41,12 @@ export async function POST(req: NextRequest) {
     back.headers.set("cache-control", "no-store");
     return back;
   }
+  // go note 11 item 4a: "all on" may carry the panel's size (0.25x-1x) while the grid advertises "size" and at least one
+  // item is a sized cell; the nonce signs it, the callback files it, the VM applies it to the sized items only.
+  const size = parseSize(f.get("size"));
+  if (size === undefined || (size !== null && (!on || !allSizeable(grid, items)))) return notFound();
   const p = { id: crypto.randomUUID(), account: "all", sleeve: "", items, on, issued_at: isoSeconds(Date.now()),
-    state: random(), verifier: random(48) };
+    state: random(), verifier: random(48), ...(size !== null ? { size } : {}) };
   const res = NextResponse.redirect(
     authUrl({ clientId: c.googleClientId, redirectUri: `${c.baseUrl}/api/auth/callback`, state: p.state,
       nonce: await nonceForAll(p), challenge: await pkceChallenge(p.verifier) }),
