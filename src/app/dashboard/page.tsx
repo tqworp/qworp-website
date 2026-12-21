@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { allItems, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, UUID4, type Grid, type Result } from "@/lib/dash/panel";
+import { allItems, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, UUID4, type Grid, type Result } from "@/lib/dash/panel";
 import { readSnapshot, type Snapshot } from "@/lib/dash/snapshot";
 import {
   cards, cellUi, dayMonth, signedPct, signedUsd, SLEEVE_SUB, stamp, tiles, tone, usd, waitingOf, type Waiting,
@@ -44,12 +44,14 @@ const sleeveTitle = (g: Grid, key?: string) => g.sleeves.find((s) => s.key === k
 
 function Banner({ w, grid, now }: { w: Waiting; grid: Grid | null; now: number }) {
   const isAll = w.account === "all"; // PR-160 go note 8: one request naming several switches
-  const what = isAll ? `All · ${w.sleeve} → ${w.on ? "On" : "Off"}`
-    : w.account ? `${w.account} · ${grid ? sleeveTitle(grid, w.sleeve) : w.sleeve} → ${w.on ? "On" : "Off"}` : "Request filed";
+  const z = w.size != null ? ` ${w.size}x` : ""; // round 2: the size the yes must name
+  const what = (isAll ? `All · ${w.sleeve} → ${w.on ? "On" : "Off"}`
+    : w.account ? `${w.account} · ${grid ? sleeveTitle(grid, w.sleeve) : w.sleeve} → ${w.on ? "On" : "Off"}` : "Request filed")
+    + (z ? ` at${z}` : "");
   let text: string;
   if (w.kind === "yes") {
     const left = Math.max(0, Math.ceil((Date.parse(w.expiresAt!) / 1000 - now) / 60));
-    const yes = isAll ? `yes ${w.code} all ${w.n} ${w.on ? "on" : "off"}` : `yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}`;
+    const yes = (isAll ? `yes ${w.code} all ${w.n} ${w.on ? "on" : "off"}` : `yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}`) + z;
     text = `Reply on Telegram to the panel bot: ${yes}. ` +
       `This request expires at ${w.expiresAt!.slice(11, 16)} UTC (in ${left} ${left === 1 ? "minute" : "minutes"}).`;
   } else if (w.kind === "guard") {
@@ -145,6 +147,14 @@ function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string 
                     disabled={u.disabled} title={u.hint || undefined}><i /></button>
                 );
                 const lab = <span className={u.wait ? "w" : u.on ? "" : "m"}>{u.label}</span>;
+                // PR-160 go note 8 round 2: the size beside "on" (0.25x-1x inside the $1,000 cap), only with "size"
+                const cur = g.cells[a.label]?.[s.key]?.size;
+                const sel = !u.disabled && u.next === "on" && sizeable(g, a.label, s.key) ? (
+                  <select name="size" className="qd-size" defaultValue={String(cur ?? 1)}
+                    aria-label={`Size for ${s.title.toLowerCase()} on ${a.label}`} title="Size: a share of the $1,000 cap">
+                    {SIZES.map((x) => <option key={x} value={String(x)}>{x}x</option>)}
+                  </select>
+                ) : null;
                 return (
                   <td key={a.label}>
                     {u.disabled ? <div className="c">{knob}{lab}</div> : (
@@ -152,7 +162,7 @@ function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string 
                         <input type="hidden" name="account" value={a.label} />
                         <input type="hidden" name="sleeve" value={s.key} />
                         <input type="hidden" name="on" value={u.next} />
-                        {knob}{lab}
+                        {knob}{sel}{lab}
                       </form>
                     )}
                   </td>

@@ -67,7 +67,8 @@ async function switchCallback(req: NextRequest, p: NonNullable<Awaited<ReturnTyp
     if (!(await allowed(idt, { clientId: c.googleClientId, nonce, allowedEmail: c.allowedEmail }))) return fail("not the allowed account");
     await putRequest({ ...c, ...panelWriteConfig() }, p.items
       ? { id: p.id, items: p.items, on: p.on, issued_at: p.issued_at, id_token: idt }
-      : { id: p.id, account: p.account, sleeve: p.sleeve, on: p.on, issued_at: p.issued_at, id_token: idt });
+      : { id: p.id, account: p.account, sleeve: p.sleeve, on: p.on, issued_at: p.issued_at, id_token: idt,
+          ...(p.size != null ? { size: p.size } : {}) }); // round 2: the size the nonce signed
   } catch (e) {
     // PR-159 go note 4: the reason, not only the type. Every message here is this code's own text with an HTTP status
     // ("token exchange HTTP 400", "panel request HTTP 403", "no id_token", ...) -- never a key, token or address.

@@ -6,7 +6,7 @@ import { dashConfig, SESSION_COOKIE } from "@/lib/dash/config";
 import { authUrl, pkceChallenge, random } from "@/lib/dash/google";
 import { allow } from "@/lib/dash/ratelimit";
 import { verify } from "@/lib/dash/session";
-import { askable, GRID_KEY, isoSeconds, nonceFor, readJson, sealPending, SWITCH_COOKIE, type Grid } from "@/lib/dash/panel";
+import { askable, GRID_KEY, isoSeconds, nonceFor, parseSize, readJson, sealPending, sizeable, SWITCH_COOKIE, type Grid } from "@/lib/dash/panel";
 
 const notFound = () =>
   new NextResponse("Not Found", { status: 404, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
@@ -28,7 +28,11 @@ export async function POST(req: NextRequest) {
     return notFound();
   }
   if (!grid || !askable(grid, account, sleeve)) return notFound();
-  const p = { id: crypto.randomUUID(), account, sleeve, on, issued_at: isoSeconds(Date.now()), state: random(), verifier: random(48) };
+  // PR-160 go note 8 round 2: a size only with "on", only one of 0.25/0.5/0.75/1, only on a cell the grid shows sized
+  const size = parseSize(f.get("size"));
+  if (size === undefined || (size !== null && (!on || !sizeable(grid, account, sleeve)))) return notFound();
+  const p = { id: crypto.randomUUID(), account, sleeve, on, issued_at: isoSeconds(Date.now()), state: random(), verifier: random(48),
+    ...(size !== null ? { size } : {}) };
   const res = NextResponse.redirect(
     authUrl({ clientId: c.googleClientId, redirectUri: `${c.baseUrl}/api/auth/callback`, state: p.state,
       nonce: await nonceFor(p), challenge: await pkceChallenge(p.verifier) }),

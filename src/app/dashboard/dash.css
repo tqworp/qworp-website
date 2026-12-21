@@ -44,6 +44,7 @@ body:has(.qd) { margin: 0; background: #0B0B14; }
 .qd .qd-allbtn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #4A4A68; background: none; color: #F2F1F7; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .qd .qd-allbtn:hover:not(:disabled) { background: #1B1B2B; }
 .qd .qd-allbtn:disabled { opacity: 0.45; cursor: default; }
+.qd .qd-size { height: 28px; margin: 0 6px 0 2px; padding: 0 4px; border-radius: 6px; border: 1px solid #4A4A68; background: #12121E; color: #F2F1F7; font: inherit; font-size: 12px; }
 .qd .qd-last { margin: 24px 0 0; font-size: 14px; line-height: 1.5; }
 .qd .qd-h2 { font-family: var(--font-grotesk), "Space Grotesk", Arial, sans-serif; font-size: 24px; font-weight: 600; margin: 48px 0 6px; }
 .qd .qd-h2-acc { margin-bottom: 20px; }

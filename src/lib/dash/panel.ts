@@ -3,7 +3,9 @@
 //  - a switch is a request object written to ops/dashboard/panel/requests/<time>_<id>.json with a separate WRITE-ONLY key limited to
 //    that prefix, carrying a fresh Google ID token whose nonce is sha256(id|account|sleeve|on|issued_at): the token
 //    signs exactly that one switch. The VM verifies the token, spends the id, runs pre-flight and asks the founder on
-//    Telegram; only the founder's exact yes makes it live. A request carries no size, floor or template (those stay code changes).
+//    Telegram; only the founder's exact yes makes it live. A request carries no floor or template (those stay code changes);
+//    PR-160 go note 8 round 2: an "on" may carry the panel's size (0.25x-1x inside the $1,000 cap) for a cell that shows
+//    one, only while the grid advertises "size"; the nonce then signs it too (...|issued_at|x0.5).
 //  - the VM's verdict is ops/dashboard/panel/results/<id>.json, shown on the page.
 import { AwsClient } from "aws4fetch";
 import { SignJWT, jwtVerify } from "jose";
@@ -21,6 +23,7 @@ export type Cell = {
   last?: unknown;
   open?: { symbol: string; size: number }[] | null;
   note?: string | null;
+  size?: number | null; // PR-160 go note 8 round 2: the multiplier the sleeve runs at now (sizeable cells only)
 };
 export type Grid = {
   at: string;
@@ -28,15 +31,35 @@ export type Grid = {
   sleeves: { key: string; title: string; switchable: boolean }[];
   cells: Record<string, Record<string, Cell>>;
   venue?: Record<string, { equity: number | null; unclaimed?: Record<string, unknown> }>;
-  features?: string[]; // PR-158: "cancel" once the VM reads Cancel requests; PR-160 go note 8: "all" (one request, several switches)
+  features?: string[]; // PR-158: "cancel" once the VM reads Cancel requests; PR-160 go note 8: "all" (one request, several switches);
+  // round 2: "size" (the 0.25x-1x selector beside "on")
+  sized?: string[];
 };
 export type Result = { id: string; status: string; at: string; why?: string; account?: string; sleeve?: string; on?: boolean;
   code?: string; done?: string[]; live_at?: string; expires_at?: string; preflight?: { check: string; level: string; why: string }[];
-  n?: number | null; items?: Item[]; not_run?: string[] };
+  n?: number | null; items?: Item[]; not_run?: string[]; size?: number | null };
 export type Item = { account: string; sleeve: string };
 /** One switch (account + sleeve), or PR-160 go note 8's "all": items set, account "all", sleeve "". */
 export type Pending = { id: string; account: string; sleeve: string; on: boolean; issued_at: string; state: string; verifier: string;
-  items?: Item[] };
+  items?: Item[]; size?: number };
+
+/** PR-160 go note 8 round 2: the panel's sizes (request.SIZES on the VM). */
+export const SIZES = [0.25, 0.5, 0.75, 1] as const;
+/** "|x0.5" when a size is asked, "" otherwise: String(0.5) = "0.5", String(1) = "1", as f"{x:g}" on the VM. */
+const sz = (size?: number | null) => (size == null ? "" : `|x${String(size)}`);
+
+/** A size selector shows only while the grid advertises "size", on a cell that carries its current size. */
+export function sizeable(g: Grid, account: string, sleeve: string): boolean {
+  const c = g.cells[account]?.[sleeve];
+  return !!g.features?.includes("size") && typeof c?.size === "number" && askable(g, account, sleeve);
+}
+
+/** The form's size: one of SIZES, or null (no size asked). Anything else is refused by the caller. */
+export function parseSize(v: FormDataEntryValue | null): number | null | undefined {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return (SIZES as readonly number[]).includes(n) ? n : undefined;
+}
 
 type B2 = { b2Endpoint: string; b2Region: string; b2Bucket: string; b2KeyId: string; b2AppKey: string };
 const url = (o: B2, key: string) => `${o.b2Endpoint.replace(/\/$/, "")}/${encodeURIComponent(o.b2Bucket)}/${key}`;
@@ -86,16 +109,16 @@ export async function putCancel(o: B2 & { writeKeyId: string; writeAppKey: strin
 export const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Must equal request.nonce_for on the VM (qworp_panel/request.py). */
-export async function nonceFor(p: { id: string; account: string; sleeve: string; on: boolean; issued_at: string }) {
-  const s = `${p.id}|${p.account}|${p.sleeve}|${p.on ? "on" : "off"}|${p.issued_at}`;
+export async function nonceFor(p: { id: string; account: string; sleeve: string; on: boolean; issued_at: string; size?: number | null }) {
+  const s = `${p.id}|${p.account}|${p.sleeve}|${p.on ? "on" : "off"}|${p.issued_at}${sz(p.size)}`;
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return Buffer.from(new Uint8Array(d)).toString("hex");
 }
 
 /** PR-160 go note 8: must equal request.nonce_for_all on the VM: sha256(id|all|A1:straddle,A3:hand_copy|on|issued_at),
  *  items in order. The token then signs exactly this list and direction. */
-export async function nonceForAll(p: { id: string; items: Item[]; on: boolean; issued_at: string }) {
-  const s = `${p.id}|all|${p.items.map((i) => `${i.account}:${i.sleeve}`).join(",")}|${p.on ? "on" : "off"}|${p.issued_at}`;
+export async function nonceForAll(p: { id: string; items: Item[]; on: boolean; issued_at: string; size?: number | null }) {
+  const s = `${p.id}|all|${p.items.map((i) => `${i.account}:${i.sleeve}`).join(",")}|${p.on ? "on" : "off"}|${p.issued_at}${sz(p.size)}`;
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return Buffer.from(new Uint8Array(d)).toString("hex");
 }
