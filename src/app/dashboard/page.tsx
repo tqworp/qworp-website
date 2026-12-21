@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { allItems, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, UUID4, weekendable, type Grid, type Result,
+import { allItems, allSizeable, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, UUID4, weekendable, type Grid, type Result,
   type Weekend } from "@/lib/dash/panel";
 import { readSnapshot, type Snapshot } from "@/lib/dash/snapshot";
 import {
@@ -96,13 +96,24 @@ function AllForms({ g, scope, w, blocked, label }: { g: Grid; scope: string; w: 
   return (
     <div className="qd-all">
       {(["on", "off"] as const).map((d) => {
-        const n = allItems(g, scope, d === "on").length;
+        const its = allItems(g, scope, d === "on");
+        const n = its.length;
         const off = !!w || !!blocked || n === 0;
+        // go note 11 item 4a: "All on" may carry one size for its sized sleeves; the default "as set" sends none, so the
+        // request, nonce and yes stay byte for byte as before unless a size is picked
+        const sel = d === "on" && !off && allSizeable(g, its) ? (
+          <select name="size" className="qd-size" defaultValue=""
+            aria-label={`Size for the sized sleeves turned on for ${label}`} title="Size for the sized sleeves: a share of the $1,000 cap">
+            <option value="">as set</option>
+            {SIZES.map((x) => <option key={x} value={String(x)}>{x}x</option>)}
+          </select>
+        ) : null;
         const why = w ? "Another request is waiting" : blocked ? blocked : n === 0 ? `Nothing to switch ${d}` : `${n} switch${n === 1 ? "" : "es"}, one Telegram yes`;
         return (
           <form key={d} method="post" action="/api/panel/switch-all">
             <input type="hidden" name="scope" value={scope} />
             <input type="hidden" name="on" value={d} />
+            {sel}
             <button type="submit" className="qd-allbtn" disabled={off} title={why}
               aria-label={`Turn every switchable sleeve ${d} for ${label}${off ? ` (${why})` : ""}`}>All {d}{n ? ` (${n})` : ""}</button>
           </form>
