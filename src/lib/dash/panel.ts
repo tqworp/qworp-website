@@ -6,6 +6,8 @@
 //    Telegram; only the founder's exact yes makes it live. A request carries no floor or template (those stay code changes);
 //    PR-160 go note 8 round 2: an "on" may carry the panel's size (0.25x-1x inside the $1,000 cap) for a cell that shows
 //    one, only while the grid advertises "size"; the nonce then signs it too (...|issued_at|x0.5).
+//    PR-160 go note 9 s1: a gold switch names its weekend (the Friday) while the grid advertises "weekend" and the cell is
+//    per-weekend; the nonce then signs it too (...|x0.5|w2026-12-25) and the Telegram yes names it.
 //  - the VM's verdict is ops/dashboard/panel/results/<id>.json, shown on the page.
 import { AwsClient } from "aws4fetch";
 import { SignJWT, jwtVerify } from "jose";
@@ -24,7 +26,14 @@ export type Cell = {
   open?: { symbol: string; size: number }[] | null;
   note?: string | null;
   size?: number | null; // PR-160 go note 8 round 2: the multiplier the sleeve runs at now (sizeable cells only)
+  // PR-160 go note 9 s1: gold armed per weekend -- the coming weekend (the cell's switch) and the one after it
+  per_weekend?: boolean;
+  weekend?: Weekend | null;
+  weekend_next?: Weekend | null;
 };
+export type Weekend = { friday: string; expiry?: string | null; expiry_code?: string | null; listed?: boolean | null;
+  armed?: boolean; record?: string | null; text?: string | null; margin_need_usd?: number | null;
+  lots?: { atm_per_side?: number; rung_leg?: number; long_per_side?: number } | null };
 export type Grid = {
   at: string;
   accounts: { label: string; status: string; founder: boolean; key_kinds?: string[] }[];
@@ -37,16 +46,33 @@ export type Grid = {
 };
 export type Result = { id: string; status: string; at: string; why?: string; account?: string; sleeve?: string; on?: boolean;
   code?: string; done?: string[]; live_at?: string; expires_at?: string; preflight?: { check: string; level: string; why: string }[];
-  n?: number | null; items?: Item[]; not_run?: string[]; size?: number | null };
+  n?: number | null; items?: Item[]; not_run?: string[]; size?: number | null; weekend?: string | null };
 export type Item = { account: string; sleeve: string };
 /** One switch (account + sleeve), or PR-160 go note 8's "all": items set, account "all", sleeve "". */
 export type Pending = { id: string; account: string; sleeve: string; on: boolean; issued_at: string; state: string; verifier: string;
-  items?: Item[]; size?: number };
+  items?: Item[]; size?: number; weekend?: string };
 
 /** PR-160 go note 8 round 2: the panel's sizes (request.SIZES on the VM). */
 export const SIZES = [0.25, 0.5, 0.75, 1] as const;
 /** "|x0.5" when a size is asked, "" otherwise: String(0.5) = "0.5", String(1) = "1", as f"{x:g}" on the VM. */
 const sz = (size?: number | null) => (size == null ? "" : `|x${String(size)}`);
+
+/** "|w2026-12-25" when a weekend is named (go note 9 s1), "" otherwise. */
+const wk = (weekend?: string | null) => (weekend == null ? "" : `|w${weekend}`);
+
+/** Go note 9 s1: a gold cell's weekend may be named only while the grid advertises "weekend", on a per-weekend cell,
+ *  and only as the cell's coming weekend or the one after it. */
+export function weekendable(g: Grid, account: string, sleeve: string, friday: string): boolean {
+  const c = g.cells[account]?.[sleeve];
+  return !!g.features?.includes("weekend") && sleeve === "gold" && !!c?.per_weekend && askable(g, account, sleeve)
+    && (c.weekend?.friday === friday || c.weekend_next?.friday === friday);
+}
+
+/** The form's weekend: null (none named), a YYYY-MM-DD date, or undefined (anything else: refused by the caller). */
+export function parseWeekend(v: FormDataEntryValue | null): string | null | undefined {
+  if (v == null || v === "") return null;
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+}
 
 /** A size selector shows only while the grid advertises "size", on a cell that carries its current size. */
 export function sizeable(g: Grid, account: string, sleeve: string): boolean {
@@ -109,8 +135,9 @@ export async function putCancel(o: B2 & { writeKeyId: string; writeAppKey: strin
 export const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Must equal request.nonce_for on the VM (qworp_panel/request.py). */
-export async function nonceFor(p: { id: string; account: string; sleeve: string; on: boolean; issued_at: string; size?: number | null }) {
-  const s = `${p.id}|${p.account}|${p.sleeve}|${p.on ? "on" : "off"}|${p.issued_at}${sz(p.size)}`;
+export async function nonceFor(p: { id: string; account: string; sleeve: string; on: boolean; issued_at: string; size?: number | null;
+  weekend?: string | null }) {
+  const s = `${p.id}|${p.account}|${p.sleeve}|${p.on ? "on" : "off"}|${p.issued_at}${sz(p.size)}${wk(p.weekend)}`;
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return Buffer.from(new Uint8Array(d)).toString("hex");
 }
