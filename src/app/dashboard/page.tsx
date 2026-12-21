@@ -8,7 +8,8 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { allItems, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, UUID4, type Grid, type Result } from "@/lib/dash/panel";
+import { allItems, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, UUID4, weekendable, type Grid, type Result,
+  type Weekend } from "@/lib/dash/panel";
 import { readSnapshot, type Snapshot } from "@/lib/dash/snapshot";
 import {
   cards, cellUi, dayMonth, signedPct, signedUsd, SLEEVE_SUB, stamp, tiles, tone, usd, waitingOf, type Waiting,
@@ -45,13 +46,14 @@ const sleeveTitle = (g: Grid, key?: string) => g.sleeves.find((s) => s.key === k
 function Banner({ w, grid, now }: { w: Waiting; grid: Grid | null; now: number }) {
   const isAll = w.account === "all"; // PR-160 go note 8: one request naming several switches
   const z = w.size != null ? ` ${w.size}x` : ""; // round 2: the size the yes must name
+  const wk = !isAll && w.weekend ? ` ${w.weekend}` : ""; // go note 9 s1: the gold weekend the yes must name
   const what = (isAll ? `All · ${w.sleeve} → ${w.on ? "On" : "Off"}`
     : w.account ? `${w.account} · ${grid ? sleeveTitle(grid, w.sleeve) : w.sleeve} → ${w.on ? "On" : "Off"}` : "Request filed")
-    + (z ? ` at${z}` : "");
+    + (wk ? `, weekend of Fri ${dayMonth(w.weekend!)}` : "") + (z ? ` at${z}` : "");
   let text: string;
   if (w.kind === "yes") {
     const left = Math.max(0, Math.ceil((Date.parse(w.expiresAt!) / 1000 - now) / 60));
-    const yes = (isAll ? `yes ${w.code} all ${w.n} ${w.on ? "on" : "off"}` : `yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}`) + z;
+    const yes = (isAll ? `yes ${w.code} all ${w.n} ${w.on ? "on" : "off"}` : `yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}${wk}`) + z;
     text = `Reply on Telegram to the panel bot: ${yes}. ` +
       `This request expires at ${w.expiresAt!.slice(11, 16)} UTC (in ${left} ${left === 1 ? "minute" : "minutes"}).`;
   } else if (w.kind === "guard") {
@@ -110,6 +112,36 @@ function AllForms({ g, scope, w, blocked, label }: { g: Grid; scope: string; w: 
   );
 }
 
+// PR-160 go note 9 s1: what one gold weekend is -- the Friday, the expiry the ladder sells and whether Delta lists it.
+function WeekendLine({ k, lead }: { k: Weekend; lead: string }) {
+  const listed = k.listed === true ? "listed" : k.listed === false ? "not listed yet" : "listing unknown";
+  return (
+    <div className="m qd-sub" title={k.text || undefined}>
+      {lead} Fri {dayMonth(k.friday)} only · expiry {k.expiry_code ?? "—"} {listed}
+      {k.lots?.atm_per_side != null ? ` · ATM ${k.lots.atm_per_side}+${k.lots.atm_per_side} lots` : ""}
+    </div>
+  );
+}
+
+function NextWeekend({ a, sleeve, title, k, disabled }: { a: string; sleeve: string; title: string; k: Weekend; disabled: boolean }) {
+  const on = !!k.armed;
+  const knob = (
+    <button type={disabled ? "button" : "submit"} className={`tg${on ? " on" : ""}`} aria-pressed={on} disabled={disabled}
+      aria-label={`${on ? "Cancel" : "Arm"} ${title.toLowerCase()} for ${a}, weekend of Friday ${dayMonth(k.friday)}`}
+      title={k.text || undefined}><i /></button>
+  );
+  const lab = <span className={on ? "" : "m"}>Next: Fri {dayMonth(k.friday)}{on ? " (armed)" : ""}</span>;
+  return disabled ? <div className="c">{knob}{lab}</div> : (
+    <form method="post" action="/api/panel/switch" className="c">
+      <input type="hidden" name="account" value={a} />
+      <input type="hidden" name="sleeve" value={sleeve} />
+      <input type="hidden" name="on" value={on ? "off" : "on"} />
+      <input type="hidden" name="weekend" value={k.friday} />
+      {knob}{lab}
+    </form>
+  );
+}
+
 function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string | null }) {
   const accts = g.accounts.filter((a) => a.status === "open");
   const all = !!g.features?.includes("all");
@@ -155,6 +187,11 @@ function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string 
                     {SIZES.map((x) => <option key={x} value={String(x)}>{x}x</option>)}
                   </select>
                 ) : null;
+                // PR-160 go note 9 s1: a per-weekend gold cell names its weekend: the switch arms (or cancels) the coming
+                // weekend only; the weekend after it has its own small switch (an advance arm)
+                const cw = g.cells[a.label]?.[s.key];
+                const wk0 = cw?.weekend && weekendable(g, a.label, s.key, cw.weekend.friday) ? cw.weekend : null;
+                const wk1 = cw?.weekend_next && weekendable(g, a.label, s.key, cw.weekend_next.friday) ? cw.weekend_next : null;
                 return (
                   <td key={a.label}>
                     {u.disabled ? <div className="c">{knob}{lab}</div> : (
@@ -162,9 +199,12 @@ function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string 
                         <input type="hidden" name="account" value={a.label} />
                         <input type="hidden" name="sleeve" value={s.key} />
                         <input type="hidden" name="on" value={u.next} />
+                        {wk0 ? <input type="hidden" name="weekend" value={wk0.friday} /> : null}
                         {knob}{sel}{lab}
                       </form>
                     )}
+                    {wk0 ? <WeekendLine k={wk0} lead="Arms" /> : null}
+                    {wk1 ? <NextWeekend a={a.label} sleeve={s.key} title={s.title} k={wk1} disabled={u.disabled} /> : null}
                   </td>
                 );
               })}

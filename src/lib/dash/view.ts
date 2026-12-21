@@ -21,19 +21,21 @@ export const tone = (x: number | null | undefined) => (x == null || x === 0 ? ""
 // What a sleeve does, under its name (known sleeves only; a new sleeve shows its title alone).
 export const SLEEVE_SUB: Record<string, string> = {
   straddle: "Entry 17:12 UTC", hand_copy: "New trades only", core_mirror: "Adopters mirror B_short", core: "Runs on B_short",
-  gold: "Friday entry", funding_carry: "Weekly, Monday 00:00 UTC", weekly_fly: "Saturday sale", nfi: "Fixed $1,000 slice",
+  gold: "Friday entry, one weekend per arm", funding_carry: "Weekly, Monday 00:00 UTC", weekly_fly: "Saturday sale", nfi: "Fixed $1,000 slice",
   judge: "AI-selected structures",
 };
 
 export type Waiting = { id: string; account?: string; sleeve?: string; on?: boolean; kind: "filed" | "yes" | "guard";
-  code?: string; expiresAt?: string; why?: string; n?: number | null; size?: number | null }; // n: an "all" request's switch count (go note 8)
+  code?: string; expiresAt?: string; why?: string; n?: number | null; size?: number | null; // n: an "all" request's switch count (go note 8)
+  weekend?: string | null }; // go note 9 s1: the gold weekend the yes must name
 
 /** The request in the founder's cookie that has not run yet: filed (no answer), waiting for the yes, or approved and
  *  waiting out a guard window. Anything else (applied, refused, expired, cancelled, no change, stopped) is done. */
 export function waitingOf(lastId: string | null, last: Result | null): Waiting | null {
   if (!lastId) return null;
   if (!last) return { id: lastId, kind: "filed" };
-  const base = { id: lastId, account: last.account, sleeve: last.sleeve, on: last.on, n: last.n, size: last.size ?? null };
+  const base = { id: lastId, account: last.account, sleeve: last.sleeve, on: last.on, n: last.n, size: last.size ?? null,
+    weekend: last.weekend ?? null };
   if (/^waiting for the founder/.test(last.status)) {
     const exp = last.expires_at
       ?? new Date(Date.parse(last.at) + ASK_TTL_S * 1000).toISOString().replace(/\.\d+Z$/, "Z");
