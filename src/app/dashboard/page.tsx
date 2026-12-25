@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { allItems, allSizeable, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, UUID4, weekendable, type Grid, type Result,
+import { allItems, allSizeable, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, sizesFor, UUID4, weekendable, type Grid, type Result,
   type Weekend } from "@/lib/dash/panel";
 import { readSnapshot, type Snapshot } from "@/lib/dash/snapshot";
 import {
@@ -193,8 +193,8 @@ function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string 
                 const cur = g.cells[a.label]?.[s.key]?.size;
                 const sel = !u.disabled && u.next === "on" && sizeable(g, a.label, s.key) ? (
                   <select name="size" className="qd-size" defaultValue={String(cur ?? 1)}
-                    aria-label={`Size for ${s.title.toLowerCase()} on ${a.label}`} title="Size: a share of the $1,000 cap">
-                    {SIZES.map((x) => <option key={x} value={String(x)}>{x}x</option>)}
+                    aria-label={`Size for ${s.title.toLowerCase()} on ${a.label}`} title={s.key === "gold" ? "Size: times $1,000" : "Size: a share of the $1,000 cap"}>
+                    {sizesFor(g, s.key).map((x) => <option key={x} value={String(x)}>{x}x</option>)}
                   </select>
                 ) : null;
                 // PR-160 go note 9 s1: a per-weekend gold cell names its weekend: the switch arms (or cancels) the coming

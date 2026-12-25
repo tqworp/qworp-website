@@ -43,6 +43,7 @@ export type Grid = {
   features?: string[]; // PR-158: "cancel" once the VM reads Cancel requests; PR-160 go note 8: "all" (one request, several switches);
   // round 2: "size" (the 0.25x-1x selector beside "on")
   sized?: string[];
+  sizes?: Record<string, number[]>; // PR-164 go note 6 part 2: a sleeve with its own sizes (gold: up to 1.5x)
 };
 export type Result = { id: string; status: string; at: string; why?: string; account?: string; sleeve?: string; on?: boolean;
   code?: string; done?: string[]; live_at?: string; expires_at?: string; preflight?: { check: string; level: string; why: string }[];
@@ -54,6 +55,13 @@ export type Pending = { id: string; account: string; sleeve: string; on: boolean
 
 /** PR-160 go note 8 round 2: the panel's sizes (request.SIZES on the VM). */
 export const SIZES = [0.25, 0.5, 0.75, 1] as const;
+/** PR-164 go note 6 part 2 (founder 25 Dec): gold alone goes to 1.5x. The larger size shows, and is accepted, only while
+ *  the VM's grid names it for gold (grid.sizes.gold), so an older VM is never asked for a size it refuses. */
+const EXTRA_SIZES: Record<string, readonly number[]> = { gold: [1.5] };
+export function sizesFor(g: Grid, sleeve: string): readonly number[] {
+  const extra = (EXTRA_SIZES[sleeve] ?? []).filter((x) => g.sizes?.[sleeve]?.includes(x));
+  return [...SIZES, ...extra];
+}
 /** "|x0.5" when a size is asked, "" otherwise: String(0.5) = "0.5", String(1) = "1", as f"{x:g}" on the VM. */
 const sz = (size?: number | null) => (size == null ? "" : `|x${String(size)}`);
 
@@ -80,11 +88,12 @@ export function sizeable(g: Grid, account: string, sleeve: string): boolean {
   return !!g.features?.includes("size") && typeof c?.size === "number" && askable(g, account, sleeve);
 }
 
-/** The form's size: one of SIZES, or null (no size asked). Anything else is refused by the caller. */
-export function parseSize(v: FormDataEntryValue | null): number | null | undefined {
+/** The form's size: one of `allowed` (SIZES unless the sleeve has more), or null (no size asked). Anything else is
+ *  refused by the caller. */
+export function parseSize(v: FormDataEntryValue | null, allowed: readonly number[] = SIZES): number | null | undefined {
   if (v == null || v === "") return null;
   const n = Number(v);
-  return (SIZES as readonly number[]).includes(n) ? n : undefined;
+  return allowed.includes(n) ? n : undefined;
 }
 
 type B2 = { b2Endpoint: string; b2Region: string; b2Bucket: string; b2KeyId: string; b2AppKey: string };

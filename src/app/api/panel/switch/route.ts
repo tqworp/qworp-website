@@ -6,7 +6,7 @@ import { dashConfig, SESSION_COOKIE } from "@/lib/dash/config";
 import { authUrl, pkceChallenge, random } from "@/lib/dash/google";
 import { allow } from "@/lib/dash/ratelimit";
 import { verify } from "@/lib/dash/session";
-import { askable, GRID_KEY, isoSeconds, nonceFor, parseSize, parseWeekend, readJson, sealPending, sizeable, SWITCH_COOKIE, weekendable,
+import { askable, GRID_KEY, isoSeconds, nonceFor, parseSize, parseWeekend, readJson, sealPending, sizeable, sizesFor, SWITCH_COOKIE, weekendable,
   type Grid } from "@/lib/dash/panel";
 
 const notFound = () =>
@@ -29,8 +29,9 @@ export async function POST(req: NextRequest) {
     return notFound();
   }
   if (!grid || !askable(grid, account, sleeve)) return notFound();
-  // PR-160 go note 8 round 2: a size only with "on", only one of 0.25/0.5/0.75/1, only on a cell the grid shows sized
-  const size = parseSize(f.get("size"));
+  // PR-160 go note 8 round 2: a size only with "on", only one of the sleeve's sizes (0.25/0.5/0.75/1; gold also 1.5
+  // while the grid names it), only on a cell the grid shows sized
+  const size = parseSize(f.get("size"), sizesFor(grid, sleeve));
   if (size === undefined || (size !== null && (!on || !sizeable(grid, account, sleeve)))) return notFound();
   // PR-160 go note 9 s1: a weekend only for a per-weekend gold cell, only its coming weekend or the one after
   const weekend = parseWeekend(f.get("weekend"));
