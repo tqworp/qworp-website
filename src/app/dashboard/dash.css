@@ -70,6 +70,15 @@ body:has(.qd) { margin: 0; background: #0B0B14; }
 .qd .qd-names form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 0; }
 .qd .qd-names label { display: flex; flex-direction: column; gap: 4px; }
 .qd .qd-names input { height: 36px; width: 200px; padding: 0 10px; border-radius: 8px; border: 1px solid #4A4A68; background: #12121E; color: #F2F1F7; font: inherit; font-size: 14px; }
+.qd .t.qd-acc { table-layout: auto; min-width: 1240px; }
+.qd .t.qd-acc td, .qd .t.qd-acc th { white-space: nowrap; width: auto; padding-left: 8px; padding-right: 8px; }
+.qd .qd-acc .qd-name { white-space: normal; min-width: 90px; }
+.qd .qd-acc td.num, .qd .qd-acc thead th:not(:first-child):not(:nth-child(3)) { text-align: right; }
+.qd .qd-acc td { font-size: 13px; }
+.qd .qd-acc tfoot th, .qd .qd-acc tfoot td { font-weight: 700; border-top: 1px solid #4A4A68; }
+.qd .t.qd-acc thead th { white-space: normal; vertical-align: bottom; letter-spacing: 0.4px; }
+.qd .qd-sort { background: none; border: 0; padding: 4px 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+.qd .qd-sort:hover { color: #F2F1F7; }
 .qd .qd-last { margin: 24px 0 0; font-size: 14px; line-height: 1.5; }
 .qd .qd-h2 { font-family: var(--font-grotesk), "Space Grotesk", Arial, sans-serif; font-size: 24px; font-weight: 600; margin: 48px 0 6px; }
 .qd .qd-h2-acc { margin-bottom: 20px; }

@@ -106,3 +106,33 @@ export function cards(snap: Snapshot | null, grid: Grid | null): Card[] {
       rows: rowsOf(a.sleeves)?.filter((r) => Math.abs(r.value) >= 0.005) ?? null };
   });
 }
+
+// ---------------------------------------------------------------------- PR-167 item 4: one table in place of the cards
+// Column, and the sleeve names of the results pass it adds up. A name in no column goes to "Other", so every row and the
+// total row add up to the account's whole sleeve result.
+const SLEEVE_COLS: [string, string[]][] = [
+  ["Daily straddle", ["Daily straddle"]], ["Hand trades", ["Hand trades"]], ["Hand copy", ["Hand copy", "Hand mirror"]],
+  ["CORE", ["CORE", "CORE copy", "CORE mirror"]], ["Gold", ["Gold", "Gold ladder", "Gold Friday"]], ["Weekly sale", ["Weekly fly"]],
+  ["S-H / LIST", ["PR-15"]], ["LTF", ["SLEEVE_LTF"]], ["RSI", ["RSI", "RSI rule"]], ["NFI", ["NFI"]], ["Carry", ["PR-150 carry"]],
+  ["Judge's run", ["PR-146 Judge"]], ["Fly unit", ["PR-148 fly"]], ["Pairs", ["PR-144"]],
+];
+export type TableRow = { label: string; equity: number | null; since: string | null; ret: number | null; ref: { from: string; value: number } | null;
+  by: Record<string, number>; other: string[] };
+export type AccountTable = { sleeves: string[]; rows: TableRow[]; total: TableRow };
+
+export function accountTable(snap: Snapshot | null, grid: Grid | null): AccountTable {
+  const rows = cards(snap, grid).map((c): TableRow => {
+    const by: Record<string, number> = {}, other: string[] = [];
+    for (const r of c.rows ?? []) {
+      const col = SLEEVE_COLS.find(([, names]) => names.includes(r.name))?.[0] ?? "Other";
+      by[col] = (by[col] ?? 0) + r.value;
+      if (col === "Other") other.push(`${r.name} ${signedUsd(r.value)}`);
+    }
+    return { label: c.label, equity: c.equity, since: c.since, ret: c.ret, ref: c.twr, by, other };
+  });
+  const sleeves = [...SLEEVE_COLS.map(([c]) => c), "Other"].filter((c) => rows.some((r) => r.by[c] != null));
+  const sum: Record<string, number> = {};
+  for (const c of sleeves) sum[c] = rows.reduce((t, r) => t + (r.by[c] ?? 0), 0);
+  return { sleeves, rows, total: { label: "All accounts", equity: snap?.total.equity ?? null, since: snap?.total.history_from ?? null,
+    ret: snap?.total.return_since_start ?? null, ref: null, by: sum, other: [] } };
+}

@@ -125,7 +125,7 @@ describe("signed in", () => {
     expect(nfCss.join("\n")).not.toContain("body:has(.qd)");
   });
 
-  it("PR-158: tiles, then the sleeve grid, then account cards with labels only (no names), sleeve rows net of own fees", async () => {
+  it("PR-158: tiles, then the sleeve grid, then one accounts table (PR-167) with labels only (no names), sleeve results net of own fees", async () => {
     served = fixture156;
     try {
       const t = now();
@@ -134,12 +134,12 @@ describe("signed in", () => {
       expect(html.indexOf("Sleeve controls")).toBeLessThan(html.indexOf('id="accounts"'));
       expect(html).toContain("Waiting for your yes"); expect(html).toContain("Sleeves on");
       expect(html).not.toContain(FAKE_NAME);
-      expect(html).toMatch(/A_long<\/div><div class="m qd-small">since 12 Oct/);
-      expect(html).toContain("+4.2% from 4 Dec");
-      expect(html).toContain("Hand trades"); expect(html).toContain("+$100.25"); expect(html).toContain("PR-150 carry");
-      expect(html).toContain("\u22129.0% since start");
+      expect(html).toMatch(/<table class="t qd-acc">/); expect(html).toContain('<td class="m">12 Oct</td>');
+      expect(html).toMatch(/<td class="num pos">\+4\.2%<span class="m qd-block qd-small">from 4 Dec<\/span>/);
+      expect(html).toContain("Hand trades"); expect(html).toContain("+$100.25"); expect(html).toContain(">Carry<");
+      expect(html).toContain('<td class="num neg">\u22129.0%</td>');
       expect(html).toContain("Sleeve figures are net of each sleeve&#x27;s own fees and funding, with open positions at the current mark.");
-      for (const a of ["B_short", "A1", "A3"]) expect(html).toMatch(new RegExp(`<div class="qd-card-label">${a}</div>`));
+      for (const a of ["B_short", "A1", "A3"]) expect(html).toMatch(new RegExp(`<th scope="row"><span class="qd-name">${a}</span></th>`));
     } finally {
       served = fixture;
     }
