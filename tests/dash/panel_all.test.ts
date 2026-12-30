@@ -48,6 +48,12 @@ describe("allItems", () => {
     expect(allItems(g, "A1", false)).toEqual([{ account: "A1", sleeve: "straddle" }]);
     expect(allItems(g, "A3", true)).toEqual([{ account: "A3", sleeve: "straddle" }, { account: "A3", sleeve: "rsi" }]);
   });
+  it("all on leaves the small strategies out, all off takes them in", () => {
+    const h: Grid = { ...g, sleeves: [...g.sleeves, { key: "sm01", title: "Test rule", switchable: true }, { key: "sm02", title: "Another", switchable: true }],
+      cells: { ...g.cells, A1: { ...g.cells.A1, sm01: { state: "off", switchable: true }, sm02: { state: "on", switchable: true } } } };
+    expect(allItems(h, "A1", true)).toEqual([{ account: "A1", sleeve: "hand_copy" }]);
+    expect(allItems(h, "A1", false)).toEqual([{ account: "A1", sleeve: "straddle" }, { account: "A1", sleeve: "sm02" }]);
+  });
   it("every open account for *, never a closed one, never a sleeve without a template", () => {
     expect(allItems(g, "*", true)).toEqual([{ account: "A1", sleeve: "hand_copy" }, { account: "A3", sleeve: "straddle" },
       { account: "A3", sleeve: "rsi" }]);

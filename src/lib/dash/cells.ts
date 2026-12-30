@@ -86,15 +86,20 @@ export function allSizeable(g: Grid, items: Item[]): boolean {
 export const MAX_ITEMS = 60; // the VM refuses more (request.py MAX_ITEMS)
 const ON_STATE = new Set(["on", "armed", "live", "halted"]);
 
+/** PR-167 go note 2 item 7: the small strategies (keys sm01, sm02, ...) have a group of their own under the table. */
+export const isSmall = (sleeve: string) => /^sm\d\d$/.test(sleeve);
+
 /** PR-160 go note 8: the switches an "all on" / "all off" press names: every askable cell of the account (or of every
  *  open account for "*") whose state is not already the one asked. "On" from off or dry; "off" from on or halted.
- *  The VM checks each again, pre-flights them together and asks one Telegram yes. */
+ *  The VM checks each again, pre-flights them together and asks one Telegram yes. "All on" leaves the small strategies out:
+ *  each is switched on by its own toggle. "All off" takes them in. */
 export function allItems(g: Grid, scope: string, on: boolean): Item[] {
   const accts = g.accounts.filter((a) => a.status === "open" && (scope === "*" || a.label === scope));
   const out: Item[] = [];
   for (const a of accts)
     for (const s of g.sleeves) {
       const c = g.cells[a.label]?.[s.key];
+      if (on && isSmall(s.key)) continue;
       if (!c || !c.switchable || !askable(g, a.label, s.key) || c.state === "not set up" || c.state === "unknown") continue;
       if (on ? !ON_STATE.has(c.state) : ON_STATE.has(c.state)) out.push({ account: a.label, sleeve: s.key });
     }

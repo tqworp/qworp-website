@@ -5,7 +5,7 @@
 // tab only (sessionStorage) and holds nothing but switch names. Every rule is checked again by the site's route and the VM.
 import { useEffect, useSyncExternalStore, type FormEvent } from "react";
 import {
-  allChanges, allItems, allSizeable, batchable, both, changeKey, listText, MAX_LIST_CHARS, nameOf, parseChanges, SIZES, sizeable, sizesFor,
+  allChanges, allItems, allSizeable, batchable, both, changeKey, isSmall, listText, MAX_LIST_CHARS, nameOf, parseChanges, SIZES, sizeable, sizesFor,
   weekendable, type Change, type Grid, type Weekend,
 } from "@/lib/dash/cells";
 import { cellUi, dayMonth, SLEEVE_SUB, type Waiting } from "@/lib/dash/view";
@@ -184,6 +184,43 @@ function PendingList({ g, p, lastId, titles }: { g: Grid; p: P; lastId: string |
   );
 }
 
+/** One row a sleeve: the main table's, and the small strategies' own table. */
+function SleeveRows({ g, sleeves, accts, w, blocked, p }: { g: Grid; sleeves: Grid["sleeves"]; accts: Grid["accounts"]; w: Waiting | null; blocked: string | null; p: P | null }) {
+  return (
+    <>
+      {sleeves.map((s) => (
+        <tr key={s.key}>
+          <th scope="row">
+            <div className="qd-sleeve">{s.title}</div>
+            {SLEEVE_SUB[s.key] ? <div className="m qd-sub">{SLEEVE_SUB[s.key].replace("B_short", both(g, "B_short"))}</div> : null}
+          </th>
+          {accts.map((a) => {
+            const cell = g.cells[a.label]?.[s.key];
+            const u = cellUi(s, cell, a, w, blocked);
+            if (u.kind === "text") return <td key={a.label}><span className="m">{u.label}</span></td>;
+            const lower = s.title.toLowerCase();
+            const wk = (k: Weekend | null | undefined) => (k && weekendable(g, a.label, s.key, k.friday) ? k : null);
+            const w0 = wk(cell?.weekend), w1 = wk(cell?.weekend_next);
+            return (
+              <td key={a.label}>
+                <Switch g={g} a={a.label} sleeve={s.key} title={s.title} weekend={w0} on={u.on} disabled={u.disabled} waiting={u.wait}
+                  label={u.label} hint={u.hint} p={p}
+                  aria={u.disabled ? `${both(g, a.label)} ${lower}, ${u.label.toLowerCase()}` : `Turn ${lower} ${u.next} for ${both(g, a.label)}`} />
+                {w0 ? <WeekendLine k={w0} lead="Arms" /> : null}
+                {w1 ? (
+                  <Switch g={g} a={a.label} sleeve={s.key} title={s.title} weekend={w1} on={!!w1.armed} disabled={u.disabled} p={p}
+                    label={`Next: Fri ${dayMonth(w1.friday)}${w1.armed ? " (armed)" : ""}`} hint={w1.text || undefined}
+                    aria={`${w1.armed ? "Cancel" : "Arm"} ${lower} for ${both(g, a.label)}, weekend of Friday ${dayMonth(w1.friday)}`} />
+                ) : null}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null; blocked: string | null; lastId: string | null }) {
   const pend = usePending(g);
   const p = batchable(g) ? pend : null;
@@ -195,6 +232,8 @@ export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null
   }, [lastId]);
   const accts = g.accounts.filter((a) => a.status === "open");
   const all = !!g.features?.includes("all");
+  const small = g.sleeves.filter((s) => isSmall(s.key));
+  const smallOn = accts.reduce((n, a) => n + small.filter((s) => ON.has(g.cells[a.label]?.[s.key]?.state ?? "")).length, 0);
   const titles = Object.fromEntries(g.sleeves.map((s) => [s.key, s.title]));
   return (
     <>
@@ -213,35 +252,7 @@ export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null
             </tr>
           </thead>
           <tbody>
-            {g.sleeves.map((s) => (
-              <tr key={s.key}>
-                <th scope="row">
-                  <div className="qd-sleeve">{s.title}</div>
-                  {SLEEVE_SUB[s.key] ? <div className="m qd-sub">{SLEEVE_SUB[s.key].replace("B_short", both(g, "B_short"))}</div> : null}
-                </th>
-                {accts.map((a) => {
-                  const cell = g.cells[a.label]?.[s.key];
-                  const u = cellUi(s, cell, a, w, blocked);
-                  if (u.kind === "text") return <td key={a.label}><span className="m">{u.label}</span></td>;
-                  const lower = s.title.toLowerCase();
-                  const wk = (k: Weekend | null | undefined) => (k && weekendable(g, a.label, s.key, k.friday) ? k : null);
-                  const w0 = wk(cell?.weekend), w1 = wk(cell?.weekend_next);
-                  return (
-                    <td key={a.label}>
-                      <Switch g={g} a={a.label} sleeve={s.key} title={s.title} weekend={w0} on={u.on} disabled={u.disabled} waiting={u.wait}
-                        label={u.label} hint={u.hint} p={p}
-                        aria={u.disabled ? `${both(g, a.label)} ${lower}, ${u.label.toLowerCase()}` : `Turn ${lower} ${u.next} for ${both(g, a.label)}`} />
-                      {w0 ? <WeekendLine k={w0} lead="Arms" /> : null}
-                      {w1 ? (
-                        <Switch g={g} a={a.label} sleeve={s.key} title={s.title} weekend={w1} on={!!w1.armed} disabled={u.disabled} p={p}
-                          label={`Next: Fri ${dayMonth(w1.friday)}${w1.armed ? " (armed)" : ""}`} hint={w1.text || undefined}
-                          aria={`${w1.armed ? "Cancel" : "Arm"} ${lower} for ${both(g, a.label)}, weekend of Friday ${dayMonth(w1.friday)}`} />
-                      ) : null}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            <SleeveRows g={g} sleeves={g.sleeves.filter((s) => !isSmall(s.key))} accts={accts} w={w} blocked={blocked} p={p} />
           </tbody>
           {all ? (
             <tfoot>
@@ -253,6 +264,18 @@ export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null
           ) : null}
         </table>
       </div>
+      {small.length ? (
+        <details className="qd-smalls">
+          <summary>Small strategies ({small.length}), {smallOn ? `${smallOn} on` : "none on"}</summary>
+          <p className="m">$100 a trade, $1,000 an account for all of them together. &quot;All on&quot; leaves them out; &quot;All off&quot; takes them in.</p>
+          <div className="qd-tablebox">
+            <table className="t">
+              <thead><tr><th scope="col" style={{ width: 190 }}>Strategy</th>{accts.map((a) => <th key={a.label} scope="col"><Head g={g} label={a.label} /></th>)}</tr></thead>
+              <tbody><SleeveRows g={g} sleeves={small} accts={accts} w={w} blocked={blocked} p={p} /></tbody>
+            </table>
+          </div>
+        </details>
+      ) : null}
       {p && !w && !blocked ? <PendingList g={g} p={p} lastId={lastId} titles={titles} /> : null}
       {g.features?.includes("names") ? (
         <details className="qd-names">

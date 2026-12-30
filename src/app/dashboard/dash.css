@@ -66,6 +66,10 @@ body:has(.qd) { margin: 0; background: #0B0B14; }
 .qd .qd-apply:disabled { opacity: .45; cursor: not-allowed; }
 .qd .qd-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 1.6; color: #F2F1F7; }
 .qd .qd-names { margin-top: 16px; font-size: 14px; }
+.qd .qd-smalls { margin-top: 16px; font-size: 14px; }
+.qd .qd-smalls > summary { cursor: pointer; color: #C4B5FD; padding: 8px 0; }
+.qd .qd-smalls > p { margin: 4px 0 12px; }
+.qd .qd-smalls .qd-sleeve { overflow-wrap: anywhere; }
 .qd .qd-names summary { cursor: pointer; color: #C4B5FD; padding: 8px 0; }
 .qd .qd-names form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 0; }
 .qd .qd-names label { display: flex; flex-direction: column; gap: 4px; }
