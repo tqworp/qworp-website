@@ -37,6 +37,11 @@ describe("accounts table", () => {
     expect(t.total.other.reduce((a, o) => a + o.value, 0)).toBeCloseTo(t.total.by.Other, 6);
     expect(t.total.equity).toBe(fixture156.total.equity);
   });
+  it("gives a small strategy its own column from its first fill, before Other, and still adds up", () => {
+    const u = accountTable({ ...snap, accounts: [acc("A1", [["Gold", 7], ["Small: Test rule", -2], ["PR-107", 1]]), acc("A3", [["Small: Another", 3]])] } as unknown as Snap, grid);
+    expect(u.sleeves).toEqual(["Gold", "RSI", "Another", "Test rule", "Other"]); expect(u.rows[0].by).toEqual({ Gold: 7, "Test rule": -2, Other: 1 });
+    expect(sum(u.total.by)).toBeCloseTo(u.total.gain!, 6);
+  });
   it("shows the name first and the code after it in brackets, or the code alone", () => {
     expect(bothOf({ A1: "Test Name" }, "A1")).toBe("Test Name (A1)"); expect(bothOf({}, "A1")).toBe("A1");
   });

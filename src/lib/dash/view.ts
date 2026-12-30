@@ -120,6 +120,7 @@ const SLEEVE_COLS: [string, string[]][] = [
   ["S-H / LIST", ["PR-15"]], ["LTF", ["SLEEVE_LTF"]], ["RSI", ["RSI", "RSI rule"]], ["NFI", ["NFI"]], ["Carry", ["PR-150 carry"]],
   ["Judge's run", ["PR-146 Judge"]], ["Fly unit", ["PR-148 fly"]], ["Pairs", ["PR-144"]],
 ];
+const SMALL = "Small: "; // PR-167 go note 2 item 7: each small strategy has a column of its own from its first fill
 const ALWAYS = new Set(["RSI"]); // go note 1 item 2: its own column before its first result
 export const UNMATCHED = "Not matched to a sleeve";
 export type TableRow = { label: string; equity: number | null; since: string | null; ret: number | null; ref: { from: string; value: number } | null;
@@ -131,7 +132,7 @@ export function accountTable(snap: Snapshot | null, grid: Grid | null): AccountT
   const rows = cards(snap, grid).filter((c) => c.equity != null || c.rows?.length).map((c): TableRow => { // no figures: no row
     const by: Record<string, number> = {}, other: CardRow[] = [];
     const add = (r: CardRow) => {
-      const col = SLEEVE_COLS.find(([, names]) => names.includes(r.name))?.[0] ?? "Other";
+      const col = SLEEVE_COLS.find(([, names]) => names.includes(r.name))?.[0] ?? (r.name.startsWith(SMALL) ? r.name.slice(SMALL.length) : "Other");
       by[col] = (by[col] ?? 0) + r.value;
       if (col === "Other") other.push(r);
     };
@@ -140,7 +141,9 @@ export function accountTable(snap: Snapshot | null, grid: Grid | null): AccountT
     if (Math.abs(rest) >= 0.005) add({ name: UNMATCHED, value: rest });
     return { label: c.label, equity: c.equity, since: c.since, ret: c.ret, ref: c.twr, gain: c.gain, by, other };
   });
-  const sleeves = [...SLEEVE_COLS.map(([c]) => c), "Other"].filter((c) => ALWAYS.has(c) || rows.some((r) => r.by[c] != null));
+  const own = SLEEVE_COLS.map(([c]) => c);
+  const small = [...new Set(rows.flatMap((r) => Object.keys(r.by)))].filter((c) => c !== "Other" && !own.includes(c)).sort();
+  const sleeves = [...own, ...small, "Other"].filter((c) => ALWAYS.has(c) || rows.some((r) => r.by[c] != null));
   const sum: Record<string, number> = {}, others = new Map<string, number>();
   for (const c of sleeves) if (rows.some((r) => r.by[c] != null)) sum[c] = rows.reduce((t, r) => t + (r.by[c] ?? 0), 0);
   for (const r of rows) for (const o of r.other) others.set(o.name, (others.get(o.name) ?? 0) + o.value);
