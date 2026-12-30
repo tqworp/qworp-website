@@ -192,10 +192,10 @@ describe.skipIf(!HAVE_CHROME)("in a real browser (headless Chrome)", () => {
       await signedIn(call);
       await call("Page.navigate", { url: `${BASE}/dashboard` });
       const press = (l: string) => evalJs(`document.querySelector('button[aria-label="${l}"]').click(); true`);
-      await until(() => evalJs(`document.readyState === "complete" && !!document.querySelector('button[aria-label="Turn hand copy on for A3"]')`), (v) => v === true);
+      await until(() => evalJs(`document.readyState === "complete" && !!document.querySelector('button[aria-label="Turn hand copy on for Test Name (A3)"]')`), (v) => v === true);
       await new Promise((r) => setTimeout(r, 800)); // the page's own script is attached
       const text = () => evalJs(`document.querySelector('.qd-pend')?.innerText ?? ""`);
-      await press("Turn hand copy on for A3"); await press("Turn daily straddle off for A1"); await press("Turn core mirror off for A1");
+      await press("Turn hand copy on for Test Name (A3)"); await press("Turn daily straddle off for A1"); await press("Turn core mirror off for A1");
       expect(await until(text, (v) => String(v).includes("3 pending"))).toContain("Test Name (A3)");
       await press("Turn core mirror off for A1"); // pressed again: taken back
       const two = String(await until(text, (v) => String(v).includes("2 pending")));

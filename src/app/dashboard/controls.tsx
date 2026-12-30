@@ -53,10 +53,7 @@ function usePending(g: Grid) {
 }
 type P = ReturnType<typeof usePending>;
 
-function Head({ g, label }: { g: Grid; label: string }) {
-  const n = nameOf(g, label);
-  return n ? <><span className="qd-name">{n}</span><span className="qd-code">{label}</span></> : <span className="qd-name">{label}</span>;
-}
+const Head = ({ g, label }: { g: Grid; label: string }) => <span className="qd-name">{both(g, label)}</span>;
 
 function AllForms({ g, scope, w, blocked, label, p }: { g: Grid; scope: string; w: Waiting | null; blocked: string | null; label: string; p: P | null }) {
   return (
@@ -136,7 +133,7 @@ function Switch({ g, a, sleeve, title, weekend, on, disabled, waiting, label, hi
       {knob}
       {sized ? (
         <select key={`${mine?.size ?? cur}`} name={on ? undefined : "size"} className="qd-size" defaultValue={String(mine?.size ?? cur ?? 1)}
-          aria-label={`Size for ${title.toLowerCase()} on ${a}`} title={sleeve === "gold" ? "Size: times $1,000" : "Size: a share of the $1,000 cap"}
+          aria-label={`Size for ${title.toLowerCase()} on ${both(g, a)}`} title={sleeve === "gold" ? "Size: times $1,000" : "Size: a share of the $1,000 cap"}
           onChange={(e) => { if (p && (on || mine?.on)) p.put([{ ...base, on: true, size: Number(e.target.value) }]); }}>
           {[...new Set([...(cur != null && !sizesFor(g, sleeve).includes(cur) ? [cur] : []), ...sizesFor(g, sleeve)])].map((z) =>
             <option key={z} value={String(z)}>{z}x</option>)}
@@ -170,7 +167,7 @@ function PendingList({ g, p, lastId, titles }: { g: Grid; p: P; lastId: string |
                 {c.weekend ? <input type="hidden" name="weekend" value={c.weekend} /> : null}
                 <button type="submit" className="qd-link" title="Send this change alone, as before">Only this one</button>
               </form>
-              <button type="button" className="qd-link" onClick={() => p.drop(c)} aria-label={`Remove ${c.account} ${titles[c.sleeve] ?? c.sleeve} from the list`}>Remove</button>
+              <button type="button" className="qd-link" onClick={() => p.drop(c)} aria-label={`Remove ${both(g, c.account)} ${titles[c.sleeve] ?? c.sleeve} from the list`}>Remove</button>
             </span>
           </li>
         ))}
@@ -220,7 +217,7 @@ export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null
               <tr key={s.key}>
                 <th scope="row">
                   <div className="qd-sleeve">{s.title}</div>
-                  {SLEEVE_SUB[s.key] ? <div className="m qd-sub">{SLEEVE_SUB[s.key]}</div> : null}
+                  {SLEEVE_SUB[s.key] ? <div className="m qd-sub">{SLEEVE_SUB[s.key].replace("B_short", both(g, "B_short"))}</div> : null}
                 </th>
                 {accts.map((a) => {
                   const cell = g.cells[a.label]?.[s.key];
@@ -233,12 +230,12 @@ export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null
                     <td key={a.label}>
                       <Switch g={g} a={a.label} sleeve={s.key} title={s.title} weekend={w0} on={u.on} disabled={u.disabled} waiting={u.wait}
                         label={u.label} hint={u.hint} p={p}
-                        aria={u.disabled ? `${a.label} ${lower}, ${u.label.toLowerCase()}` : `Turn ${lower} ${u.next} for ${a.label}`} />
+                        aria={u.disabled ? `${both(g, a.label)} ${lower}, ${u.label.toLowerCase()}` : `Turn ${lower} ${u.next} for ${both(g, a.label)}`} />
                       {w0 ? <WeekendLine k={w0} lead="Arms" /> : null}
                       {w1 ? (
                         <Switch g={g} a={a.label} sleeve={s.key} title={s.title} weekend={w1} on={!!w1.armed} disabled={u.disabled} p={p}
                           label={`Next: Fri ${dayMonth(w1.friday)}${w1.armed ? " (armed)" : ""}`} hint={w1.text || undefined}
-                          aria={`${w1.armed ? "Cancel" : "Arm"} ${lower} for ${a.label}, weekend of Friday ${dayMonth(w1.friday)}`} />
+                          aria={`${w1.armed ? "Cancel" : "Arm"} ${lower} for ${both(g, a.label)}, weekend of Friday ${dayMonth(w1.friday)}`} />
                       ) : null}
                     </td>
                   );
@@ -250,7 +247,7 @@ export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null
             <tfoot>
               <tr>
                 <th scope="row"><div className="qd-sleeve">All sleeves</div></th>
-                {accts.map((a) => <td key={a.label}><AllForms g={g} scope={a.label} w={w} blocked={blocked} label={a.label} p={p} /></td>)}
+                {accts.map((a) => <td key={a.label}><AllForms g={g} scope={a.label} w={w} blocked={blocked} label={both(g, a.label)} p={p} /></td>)}
               </tr>
             </tfoot>
           ) : null}
@@ -266,7 +263,7 @@ export function Controls({ g, w, blocked, lastId }: { g: Grid; w: Waiting | null
                 <input name={`name_${a.label}`} defaultValue={nameOf(g, a.label) ?? ""} maxLength={24} placeholder="Name shown for this account" autoComplete="off" spellCheck={false} /></label>
             ))}
             <button type="submit" className="qd-allbtn">Save names</button>
-            <span className="m">Shown here and in the panel&apos;s Telegram messages, with the code beside it. Leave empty for the code alone.</span>
+            <span className="m">Shown here and in the panel&apos;s Telegram messages, with the code after it in brackets. Leave empty for the code alone.</span>
           </form>
         </details>
       ) : null}

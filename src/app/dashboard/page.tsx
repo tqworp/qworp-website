@@ -8,11 +8,12 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { both, GRID_KEY, LASTREQ_COOKIE, nameOf, readJson, RESULT_PREFIX, UUID4, type Grid, type ListItem, type Result } from "@/lib/dash/panel";
+import { both, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, UUID4, type Grid, type ListItem, type Result } from "@/lib/dash/panel";
 import { readSnapshot, type Snapshot } from "@/lib/dash/snapshot";
 import {
-  cards, dayMonth, signedPct, signedUsd, stamp, tiles, tone, usd, waitingOf, type Waiting,
+  accountTable, dayMonth, stamp, tiles, usd, waitingOf, type Waiting,
 } from "@/lib/dash/view";
+import { AccountsTable } from "./accounts-table";
 import { Controls } from "./controls";
 
 export const dynamic = "force-dynamic";
@@ -174,31 +175,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         ? `The VM has not reported for ${gridAge == null ? "an unknown time" : `${Math.round(gridAge / 60)} min`}; switches wait until it does` : null} /> : null}
 
       <h2 id="accounts" className="qd-h2 qd-h2-acc">Accounts</h2>
-      <div className="qd-cards">
-        {cards(snap, grid).map((c) => (
-          <section key={c.label} className="qd-card">
-            <div className="qd-card-head">
-              <div className="qd-card-label">{nameOf(grid, c.label) ?? c.label}{nameOf(grid, c.label) ? <span className="qd-code">{c.label}</span> : null}</div>
-              {c.since ? <div className="m qd-small">since {dayMonth(c.since)}</div> : null}
-            </div>
-            <div className="qd-card-eq num">{usd(c.equity)}</div>
-            <div className="num qd-card-ret">
-              {c.ret != null ? <span className={tone(c.ret)}>{signedPct(c.ret)} since start</span> : null}
-              {c.twr ? <span className="m qd-block">{signedPct(c.twr.value)} from {dayMonth(c.twr.from)}</span> : null}
-            </div>
-            {c.rows ? (
-              <div className="qd-card-rows">
-                {c.rows.map((r) => (
-                  <div key={r.name} className="num qd-row"><span className="m">{r.name}</span><span className={tone(r.value)}>{signedUsd(r.value)}</span></div>
-                ))}
-              </div>
-            ) : (
-              <div className="m qd-card-rows qd-card-none">Results by sleeve appear after this account&apos;s first full day of fills.</div>
-            )}
-          </section>
-        ))}
-      </div>
-      <p className="m qd-foot">Sleeve figures are net of each sleeve&apos;s own fees and funding, with open positions at the current mark.</p>
+      <AccountsTable t={accountTable(snap, grid)} names={grid?.names ?? {}} />
+      <p className="m qd-foot">Sleeve figures are net of each sleeve&apos;s own fees and funding, with open positions at the current mark. Anything without a column of its own is under Other: point at it to see what it holds.
+        {" "}Total is what the account made or lost in dollars since its start, without deposits and withdrawals. The percentage beside All accounts is that sum divided by the average money in the accounts over the whole time.</p>
     </div>
   );
 }
