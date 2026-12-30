@@ -11,6 +11,9 @@
 //  - the VM's verdict is ops/dashboard/panel/results/<id>.json, shown on the page.
 import { AwsClient } from "aws4fetch";
 import { SignJWT, jwtVerify } from "jose";
+import type { Item, Pending } from "./cells";
+
+export * from "./cells";
 
 export const GRID_KEY = "ops/dashboard/panel/grid.json";
 export const RESULT_PREFIX = "ops/dashboard/panel/results/";
@@ -18,74 +21,11 @@ export const REQUEST_PREFIX = "ops/dashboard/panel/requests/"; // write-only key
 export const SWITCH_COOKIE = "__Host-qd_switch";
 export const LASTREQ_COOKIE = "__Host-qd_lastreq";
 
-export type Cell = {
-  state: string;
-  switchable: boolean;
-  size_rule?: string | null;
-  last?: unknown;
-  open?: { symbol: string; size: number }[] | null;
-  note?: string | null;
-  size?: number | null; // PR-160 go note 8 round 2: the multiplier the sleeve runs at now (sizeable cells only)
-  // PR-160 go note 9 s1: gold armed per weekend -- the coming weekend (the cell's switch) and the one after it
-  per_weekend?: boolean;
-  weekend?: Weekend | null;
-  weekend_next?: Weekend | null;
-};
-export type Weekend = { friday: string; expiry?: string | null; expiry_code?: string | null; listed?: boolean | null;
-  armed?: boolean; record?: string | null; text?: string | null; margin_need_usd?: number | null;
-  lots?: { atm_per_side?: number; rung_leg?: number; long_per_side?: number } | null };
-export type Grid = {
-  at: string;
-  accounts: { label: string; status: string; founder: boolean; key_kinds?: string[] }[];
-  sleeves: { key: string; title: string; switchable: boolean }[];
-  cells: Record<string, Record<string, Cell>>;
-  venue?: Record<string, { equity: number | null; unclaimed?: Record<string, unknown> }>;
-  features?: string[]; // PR-158: "cancel" once the VM reads Cancel requests; PR-160 go note 8: "all" (one request, several switches);
-  // round 2: "size" (the 0.25x-1x selector beside "on")
-  sized?: string[];
-};
-export type Result = { id: string; status: string; at: string; why?: string; account?: string; sleeve?: string; on?: boolean;
-  code?: string; done?: string[]; live_at?: string; expires_at?: string; preflight?: { check: string; level: string; why: string }[];
-  n?: number | null; items?: Item[]; not_run?: string[]; size?: number | null; weekend?: string | null };
-export type Item = { account: string; sleeve: string };
-/** One switch (account + sleeve), or PR-160 go note 8's "all": items set, account "all", sleeve "". */
-export type Pending = { id: string; account: string; sleeve: string; on: boolean; issued_at: string; state: string; verifier: string;
-  items?: Item[]; size?: number; weekend?: string };
-
-/** PR-160 go note 8 round 2: the panel's sizes (request.SIZES on the VM). */
-export const SIZES = [0.25, 0.5, 0.75, 1] as const;
 /** "|x0.5" when a size is asked, "" otherwise: String(0.5) = "0.5", String(1) = "1", as f"{x:g}" on the VM. */
 const sz = (size?: number | null) => (size == null ? "" : `|x${String(size)}`);
 
 /** "|w2026-12-25" when a weekend is named (go note 9 s1), "" otherwise. */
 const wk = (weekend?: string | null) => (weekend == null ? "" : `|w${weekend}`);
-
-/** Go note 9 s1: a gold cell's weekend may be named only while the grid advertises "weekend", on a per-weekend cell,
- *  and only as the cell's coming weekend or the one after it. */
-export function weekendable(g: Grid, account: string, sleeve: string, friday: string): boolean {
-  const c = g.cells[account]?.[sleeve];
-  return !!g.features?.includes("weekend") && sleeve === "gold" && !!c?.per_weekend && askable(g, account, sleeve)
-    && (c.weekend?.friday === friday || c.weekend_next?.friday === friday);
-}
-
-/** The form's weekend: null (none named), a YYYY-MM-DD date, or undefined (anything else: refused by the caller). */
-export function parseWeekend(v: FormDataEntryValue | null): string | null | undefined {
-  if (v == null || v === "") return null;
-  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
-}
-
-/** A size selector shows only while the grid advertises "size", on a cell that carries its current size. */
-export function sizeable(g: Grid, account: string, sleeve: string): boolean {
-  const c = g.cells[account]?.[sleeve];
-  return !!g.features?.includes("size") && typeof c?.size === "number" && askable(g, account, sleeve);
-}
-
-/** The form's size: one of SIZES, or null (no size asked). Anything else is refused by the caller. */
-export function parseSize(v: FormDataEntryValue | null): number | null | undefined {
-  if (v == null || v === "") return null;
-  const n = Number(v);
-  return (SIZES as readonly number[]).includes(n) ? n : undefined;
-}
 
 type B2 = { b2Endpoint: string; b2Region: string; b2Bucket: string; b2KeyId: string; b2AppKey: string };
 const url = (o: B2, key: string) => `${o.b2Endpoint.replace(/\/$/, "")}/${encodeURIComponent(o.b2Bucket)}/${key}`;
@@ -132,6 +72,16 @@ export async function putCancel(o: B2 & { writeKeyId: string; writeAppKey: strin
   if (!r.ok) throw new Error(`panel cancel HTTP ${r.status}`);
 }
 
+/** PR-167 item 3: the display names, as names-<id>. Like a cancel it needs only the signed-in session: it can change words
+ *  on the dashboard and in Telegram, never a switch. Every change is told on Telegram. */
+export async function putNames(o: B2 & { writeKeyId: string; writeAppKey: string }, names: Record<string, string>, issuedAt: string) {
+  const id = crypto.randomUUID();
+  const stamp = issuedAt.replace(/[-:]/g, "");
+  if (!/^\d{8}T\d{6}Z$/.test(stamp)) throw new Error("bad issued_at");
+  const r = await putJson(o, `${REQUEST_PREFIX}${stamp}_names-${id}.json`, JSON.stringify({ id, names, issued_at: issuedAt }));
+  if (!r.ok) throw new Error(`panel names HTTP ${r.status}`);
+}
+
 export const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Must equal request.nonce_for on the VM (qworp_panel/request.py). */
@@ -150,13 +100,20 @@ export async function nonceForAll(p: { id: string; items: Item[]; on: boolean; i
   return Buffer.from(new Uint8Array(d)).toString("hex");
 }
 
-export const nonceOf = (p: Pending) => (p.items ? nonceForAll({ ...p, items: p.items }) : nonceFor(p));
+/** PR-167: must equal batch.nonce_for on the VM: sha256(id|batch|<the list's exact text>|issued_at). */
+export async function nonceForBatch(p: { id: string; batch: string; issued_at: string }) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${p.id}|batch|${p.batch}|${p.issued_at}`));
+  return Buffer.from(new Uint8Array(d)).toString("hex");
+}
+
+export const nonceOf = (p: Pending) => (p.batch != null ? nonceForBatch({ ...p, batch: p.batch }) : p.items ? nonceForAll({ ...p, items: p.items }) : nonceFor(p));
 
 /** The request the sign-in callback files for the VM: one switch, or go note 8's "all". The size (and, for one switch,
  *  the weekend) go in exactly when the nonce signed them: nonceOf above and request.py on the VM both append them.
  *  PR-160 go note 11 item 4a: the "all" body used to drop the size, so an "all on 0.5x" would have failed the VM's
  *  nonce check (or never carried its size at all). */
 export function requestBody(p: Pending, idToken: string): Record<string, unknown> {
+  if (p.batch != null) return { id: p.id, batch: p.batch, issued_at: p.issued_at, id_token: idToken };
   const size = p.size != null ? { size: p.size } : {};
   return p.items
     ? { id: p.id, items: p.items, on: p.on, issued_at: p.issued_at, id_token: idToken, ...size }
@@ -164,39 +121,7 @@ export function requestBody(p: Pending, idToken: string): Record<string, unknown
         ...(p.weekend != null ? { weekend: p.weekend } : {}) };
 }
 
-/** Go note 11 item 4a: an "all on" may carry a size only while the grid advertises "size" and at least one of its items
- *  is a sized cell (the VM: check_size, "an all request's size applies to its sizeable items and needs at least one"). */
-export function allSizeable(g: Grid, items: Item[]): boolean {
-  return items.some((i) => sizeable(g, i.account, i.sleeve));
-}
-
-export const MAX_ITEMS = 60; // the VM refuses more (request.py MAX_ITEMS)
-const ON_STATE = new Set(["on", "armed", "live", "halted"]);
-
-/** PR-160 go note 8: the switches an "all on" / "all off" press names: every askable cell of the account (or of every
- *  open account for "*") whose state is not already the one asked. "On" from off or dry; "off" from on or halted.
- *  The VM checks each again, pre-flights them together and asks one Telegram yes. */
-export function allItems(g: Grid, scope: string, on: boolean): Item[] {
-  const accts = g.accounts.filter((a) => a.status === "open" && (scope === "*" || a.label === scope));
-  const out: Item[] = [];
-  for (const a of accts)
-    for (const s of g.sleeves) {
-      const c = g.cells[a.label]?.[s.key];
-      if (!c || !c.switchable || !askable(g, a.label, s.key) || c.state === "not set up" || c.state === "unknown") continue;
-      if (on ? !ON_STATE.has(c.state) : ON_STATE.has(c.state)) out.push({ account: a.label, sleeve: s.key });
-    }
-  return out;
-}
-
 export const isoSeconds = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
-
-/** Only a switchable sleeve of an open account in the current grid may be asked for; anything else is refused here
- *  too (the VM checks again). */
-export function askable(g: Grid, account: string, sleeve: string): boolean {
-  const a = g.accounts.find((x) => x.label === account);
-  const s = g.sleeves.find((x) => x.key === sleeve);
-  return !!a && a.status === "open" && !!s && s.switchable && !!g.cells[account]?.[sleeve];
-}
 
 const key = (secret: string) => Uint8Array.from(Buffer.from(secret, "base64"));
 

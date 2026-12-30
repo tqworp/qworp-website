@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
 import { issue } from "@/lib/dash/session";
 import { fixture, fixture156, FAKE_NAME, panelGrid } from "./fixture";
-import { allItems, nonceFor, nonceForAll, openPending, type Grid } from "@/lib/dash/panel";
+import { allItems, nonceFor, nonceForAll, nonceForBatch, openPending, type Grid } from "@/lib/dash/panel";
 
 const PORT = 3999, B2PORT = 3998, BASE = `http://127.0.0.1:${PORT}`;
 const SECRET = Buffer.alloc(48, 3).toString("base64");
@@ -21,6 +21,7 @@ const SECRETS = [ENV.DASH_GOOGLE_CLIENT_SECRET, SECRET, ENV.DASH_B2_KEY_ID, ENV.
   ENV.DASH_B2_ENDPOINT, "founder@example.com", ENV.DASH_PANEL_B2_KEY_ID, ENV.DASH_PANEL_B2_APP_KEY];
 let srv: ChildProcess, b2: http.Server, logs = "";
 let served: object = fixture;
+let gridNames: Record<string, string> | undefined; // PR-167 item 3
 let gridFeatures: string[] = ["cancel"]; // PR-160 go note 8: "all" switched on by its own tests below
 const b2Requests: { url: string; auth: string }[] = [];
 const puts: { url: string; body: string }[] = [];
@@ -38,7 +39,7 @@ beforeAll(async () => {
       res.end(JSON.stringify({ ...served, generated_at: new Date().toISOString() }));
     } else if (req.url === "/fake-bucket-name/ops/dashboard/panel/grid.json" && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ...panelGrid, features: gridFeatures, at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }));
+      res.end(JSON.stringify({ ...panelGrid, features: gridFeatures, ...(gridNames ? { names: gridNames } : {}), at: new Date().toISOString().replace(/\.\d+Z$/, "Z") }));
     } else if (req.url === `/fake-bucket-name/ops/dashboard/panel/results/${WAIT_ID}.json` && String(req.headers.authorization).startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(waitResult));
@@ -238,7 +239,7 @@ describe("control panel (PR-153 r3)", () => {
     const r = await get("/dashboard", await sess(t - 60, t - 30));
     expect(r.status).toBe(200);
     const html = (await r.text()).replace(/<!-- -->/g, "");
-    for (const a of ["B_short", "A_long", "A1", "A3"]) expect(html).toMatch(new RegExp(`<th scope="col"[^>]*>${a}</th>`));
+    for (const a of ["B_short", "A_long", "A1", "A3"]) expect(html).toMatch(new RegExp(`<th scope="col"[^>]*><span class="qd-name">${a}</span></th>`));
     expect(html).toContain("Weekly fly"); expect(html).toContain("Source account");
     expect(html).toContain('aria-label="Turn hand copy on for A3"');
     expect(html).toMatch(/aria-label="A1 weekly fly, on" disabled=""/);
@@ -367,5 +368,58 @@ describe("all on / all off (PR-160 go note 8)", () => {
     expect(p && { a: p.account, items: p.items, on: p.on }).toEqual({ a: "all", items: want, on: true });
     expect(loc.searchParams.get("nonce")).toBe(await nonceForAll({ ...p!, items: p!.items! }));
     expect(loc.toString()).not.toContain("hand_copy");
+  });
+});
+
+describe("one Apply for a list, and the account names (PR-167)", () => {
+  const post = (path: string, body: Record<string, string>, h: Record<string, string> = {}) =>
+    fetch(BASE + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body),
+      headers: { "content-type": "application/x-www-form-urlencoded", ...h } });
+  const LIST = "A3:hand_copy:on,A1:straddle:off";
+  beforeAll(() => { gridFeatures = ["cancel", "all", "batch", "names"]; gridNames = { A3: "Test Name" }; });
+  afterAll(() => { gridFeatures = ["cancel"]; gridNames = undefined; });
+
+  it("a list starts one Google sign-in whose nonce signs exactly that list, and nothing is filed before it", async () => {
+    const t = now(), before = puts.length;
+    const r = await post("/api/panel/batch", { changes: LIST }, { cookie: await sess(t - 60, t - 30), origin: BASE, "x-forwarded-for": "192.0.2.61" });
+    expect(r.status).toBe(303);
+    const loc = new URL(r.headers.get("location") || "");
+    expect(loc.origin).toBe("https://accounts.google.com");
+    const p = await openPending(SECRET, (r.headers.get("set-cookie") || "").match(/__Host-qd_switch=([^;]+)/)![1], now());
+    expect(p!.batch).toBe(LIST);
+    expect(loc.searchParams.get("nonce")).toBe(await nonceForBatch({ ...p!, batch: p!.batch! }));
+    expect(loc.toString()).not.toContain("hand_copy");
+    expect(puts.length).toBe(before);
+  });
+  it("refuses a list without the session, from another site, with a switch not offered, or while the VM reads no lists", async () => {
+    const t = now(), c = await sess(t - 60, t - 30), h = { cookie: c, origin: BASE, "x-forwarded-for": "192.0.2.62" };
+    expect((await post("/api/panel/batch", { changes: LIST }, { origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/batch", { changes: LIST }, { cookie: c, origin: "https://evil.example" })).status).toBe(404);
+    const bad = await post("/api/panel/batch", { changes: LIST + ",A3:weekly_fly:on" }, h);
+    expect(bad.status).toBe(409); expect(bad.headers.get("set-cookie") || "").not.toContain("__Host-qd_switch=");
+    gridFeatures = ["cancel", "all"];
+    expect((await post("/api/panel/batch", { changes: LIST }, h)).status).toBe(409);
+    gridFeatures = ["cancel", "all", "batch", "names"];
+  });
+  it("shows the name with the code beside it, on the switches and the cards", async () => {
+    const t = now();
+    const html = (await (await get("/dashboard", await sess(t - 60, t - 30))).text()).replace(/<!-- -->/g, "");
+    expect(html).toContain('<span class="qd-name">Test Name</span><span class="qd-code">A3</span>');
+    expect(html).toContain('name="name_A3"'); expect(html).toContain("press Apply once");
+  });
+  it("names: only the changed ones are filed, by a signed-in session on this site; a bad one files nothing", async () => {
+    const t = now(), c = await sess(t - 60, t - 30), h = { cookie: c, origin: BASE, "x-forwarded-for": "192.0.2.63" }, n = puts.length;
+    expect((await post("/api/panel/names", { name_A3: "X" }, { origin: BASE })).status).toBe(404);
+    expect((await post("/api/panel/names", { name_A3: "X" }, { cookie: c, origin: "https://evil.example" })).status).toBe(404);
+    expect((await post("/api/panel/names", { name_A3: "<b>" }, h)).status).toBe(422);
+    expect((await post("/api/panel/names", { name_A3: "Test Name", name_A1: "" }, h)).headers.get("location")).toBe(`${BASE}/dashboard#controls`);
+    expect(puts.length).toBe(n);
+    const r = await post("/api/panel/names", { name_A3: "Test Name", name_A1: "  Other   Name ", name_A9: "Nobody" }, h);
+    expect(r.status).toBe(303); expect(r.headers.get("location")).toBe(`${BASE}/dashboard?names=sent#controls`);
+    expect(puts.length).toBe(n + 1);
+    const b = JSON.parse(puts.at(-1)!.body);
+    expect(b.names).toEqual({ A1: "Other Name" }); expect(Object.keys(b).sort()).toEqual(["id", "issued_at", "names"]);
+    expect(puts.at(-1)!.url).toMatch(/\/requests\/\d{8}T\d{6}Z_names-[0-9a-f-]{36}\.json$/);
+    expect(logs).not.toContain("Other Name"); expect(logs).not.toContain("Test Name");
   });
 });

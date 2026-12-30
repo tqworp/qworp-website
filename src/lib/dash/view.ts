@@ -1,7 +1,7 @@
 // PR-158 item 4: the one dashboard page (design "Vyuh dashboard redesign"). Pure helpers, no I/O: what each grid cell
 // shows, the stat tiles, the pending-request banner. Accounts and sleeves come only from the VM's grid and snapshot,
 // so a new key (a new account) is a new column and a new card with no code change.
-import type { Cell, Grid, Result } from "./panel";
+import type { Cell, Grid, ListItem, Result } from "./cells";
 import type { Account, FillSleeves, Sleeves, Snapshot } from "./snapshot";
 
 export const ASK_TTL_S = 600; // the VM's wait for the Telegram yes (control.py ASK_TTL_S)
@@ -25,8 +25,9 @@ export const SLEEVE_SUB: Record<string, string> = {
   judge: "AI-selected structures",
 };
 
-export type Waiting = { id: string; account?: string; sleeve?: string; on?: boolean; kind: "filed" | "yes" | "guard";
+export type Waiting = { id: string; account?: string; sleeve?: string; on?: boolean; kind: "filed" | "yes" | "guard" | "held";
   code?: string; expiresAt?: string; why?: string; n?: number | null; size?: number | null; // n: an "all" request's switch count (go note 8)
+  batch?: boolean; items?: ListItem[]; // PR-167: a list of changes
   weekend?: string | null }; // go note 9 s1: the gold weekend the yes must name
 
 /** The request in the founder's cookie that has not run yet: filed (no answer), waiting for the yes, or approved and
@@ -35,12 +36,13 @@ export function waitingOf(lastId: string | null, last: Result | null): Waiting |
   if (!lastId) return null;
   if (!last) return { id: lastId, kind: "filed" };
   const base = { id: lastId, account: last.account, sleeve: last.sleeve, on: last.on, n: last.n, size: last.size ?? null,
-    weekend: last.weekend ?? null };
+    weekend: last.weekend ?? null, ...(last.batch ? { batch: true, items: last.items } : {}) };
   if (/^waiting for the founder/.test(last.status)) {
     const exp = last.expires_at
       ?? new Date(Date.parse(last.at) + ASK_TTL_S * 1000).toISOString().replace(/\.\d+Z$/, "Z");
     return { ...base, kind: "yes", code: last.code, expiresAt: exp };
   }
+  if (/^held until/.test(last.status)) return { ...base, kind: "held", why: last.status };
   if (/^approved/.test(last.status)) return { ...base, kind: "guard", why: last.status };
   return null;
 }

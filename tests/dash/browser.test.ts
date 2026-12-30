@@ -176,6 +176,44 @@ describe.skipIf(!HAVE_CHROME)("in a real browser (headless Chrome)", () => {
     } finally { gridNow = panelGrid; }
   });
 
+  it("PR-167 Part 3: toggles build a pending list without leaving the page; one Apply reaches the sign-in for the whole list", async () => {
+    gridNow = { ...panelGrid, features: ["cancel", "all", "size", "weekend", "batch", "names"], names: { A3: "Test Name" } };
+    try {
+      const { s, call, evalJs } = await page(cdp);
+      const bodies: string[] = [];
+      await call("Fetch.enable", { patterns: [{ urlPattern: "https://accounts.google.com/*" }, { urlPattern: `${BASE}/api/panel/*` }] });
+      cdp.listen((m) => {
+        if (m.sessionId !== s || m.method !== "Fetch.requestPaused") return;
+        const p = m.params as { requestId: string; request: { url: string; postData?: string } };
+        if (p.request.url.startsWith("https://accounts.google.com/"))
+          void call("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, body: Buffer.from("<title>google-stub</title>").toString("base64") });
+        else { bodies.push(`${new URL(p.request.url).pathname}?${p.request.postData}`); void call("Fetch.continueRequest", { requestId: p.requestId }); }
+      });
+      await signedIn(call);
+      await call("Page.navigate", { url: `${BASE}/dashboard` });
+      const press = (l: string) => evalJs(`document.querySelector('button[aria-label="${l}"]').click(); true`);
+      await until(() => evalJs(`document.readyState === "complete" && !!document.querySelector('button[aria-label="Turn hand copy on for A3"]')`), (v) => v === true);
+      await new Promise((r) => setTimeout(r, 800)); // the page's own script is attached
+      const text = () => evalJs(`document.querySelector('.qd-pend')?.innerText ?? ""`);
+      await press("Turn hand copy on for A3"); await press("Turn daily straddle off for A1"); await press("Turn core mirror off for A1");
+      expect(await until(text, (v) => String(v).includes("3 pending"))).toContain("Test Name (A3)");
+      await press("Turn core mirror off for A1"); // pressed again: taken back
+      const two = String(await until(text, (v) => String(v).includes("2 pending")));
+      expect(two).toContain("Apply 2 changes"); expect(two).not.toContain("CORE mirror");
+      expect(bodies).toEqual([]); // nothing sent yet
+      await evalJs(`document.querySelector('.qd-apply').click(); true`);
+      const href = String(await until(() => evalJs("location.href"), (v) => String(v).startsWith("https://accounts.google.com/")));
+      expect(new URL(href).searchParams.get("nonce")).toMatch(/^[0-9a-f]{64}$/);
+      expect(bodies.map(decodeURIComponent)).toEqual(["/api/panel/batch?changes=A3:hand_copy:on,A1:straddle:off"]);
+      // back without a request filed: the list is still there; "Only this one" sends one switch the old way
+      await call("Page.navigate", { url: `${BASE}/dashboard` });
+      await until(text, (v) => String(v).includes("2 pending"));
+      await evalJs(`document.querySelector('.qd-pend li form button').click(); true`);
+      await until(() => evalJs("location.href"), (v) => String(v).startsWith("https://accounts.google.com/"));
+      expect(bodies.at(-1)).toBe("/api/panel/switch?account=A3&sleeve=hand_copy&on=on");
+    } finally { gridNow = panelGrid; }
+  });
+
   it("with the VM's grid stale, the toggles render disabled with the reason, so a press cannot post", async () => {
     gridAt = () => new Date(Date.now() - 20 * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
     try {
