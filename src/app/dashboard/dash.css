@@ -15,7 +15,7 @@ body:has(.qd) { margin: 0; background: #0B0B14; }
 .qd .num { font-variant-numeric: tabular-nums; }
 .qd .qd-block { display: block; margin-top: 2px; }
 .qd .qd-small { font-size: 12px; }
-.qd .qd-page { max-width: 1280px; margin: 0 auto; padding: 0 40px 64px; }
+.qd .qd-page { max-width: 1760px; margin: 0 auto; padding: 0 32px 64px; }
 .qd .qd-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; padding: 24px 0; border-bottom: 1px solid #23233A; }
 .qd .qd-mark { font-family: var(--font-grotesk), "Space Grotesk", Arial, sans-serif; font-weight: 600; font-size: 22px; letter-spacing: 3px; }
 .qd .qd-nav { display: flex; gap: 8px; flex: 1; }
@@ -44,19 +44,27 @@ body:has(.qd) { margin: 0; background: #0B0B14; }
 .qd .qd-allbtn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #4A4A68; background: none; color: #F2F1F7; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .qd .qd-allbtn:hover:not(:disabled) { background: #1B1B2B; }
 .qd .qd-allbtn:disabled { opacity: 0.45; cursor: default; }
-.qd .qd-size { height: 28px; margin: 0 6px 0 2px; padding: 0 4px; border-radius: 6px; border: 1px solid #4A4A68; background: #12121E; color: #F2F1F7; font: inherit; font-size: 12px; }
+.qd .qd-size { height: 28px; margin: 0; padding: 0 4px; border-radius: 6px; border: 1px solid #4A4A68; background: #12121E; color: #F2F1F7; font: inherit; font-size: 12px; }
 .qd .qd-last { margin: 24px 0 0; font-size: 14px; line-height: 1.5; }
 .qd .qd-h2 { font-family: var(--font-grotesk), "Space Grotesk", Arial, sans-serif; font-size: 24px; font-weight: 600; margin: 48px 0 6px; }
 .qd .qd-h2-acc { margin-bottom: 20px; }
 .qd .qd-lede { margin: 0 0 20px; font-size: 14px; line-height: 1.5; }
 .qd .qd-tablebox { overflow-x: auto; background: #13131F; border: 1px solid #23233A; border-radius: 12px; }
-.qd .t { width: 100%; min-width: 900px; border-collapse: separate; border-spacing: 0; overflow: clip; }
-.qd .t th, .qd .t td { padding: 6px 16px; text-align: left; border-bottom: 1px solid #23233A; font-size: 14px; vertical-align: middle; }
-.qd .t thead th { padding: 14px 16px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #A3A3BD; font-weight: 600; }
+/* PR-167 item 1: every account's column fits the window (seven accounts at 1280 px and up). Before, the table grew wider
+   than its box and the last account (A5) sat past the right edge, with no scrollbar shown on a Mac. In a smaller window
+   the table scrolls: the sleeve names stay in place and the scrollbar is always visible. */
+.qd .t { width: 100%; min-width: 1060px; table-layout: fixed; border-collapse: separate; border-spacing: 0; overflow: clip; }
+.qd .t th:first-child { position: sticky; left: 0; z-index: 1; background: #13131F; border-right: 1px solid #23233A; }
+.qd .qd-tablebox { scrollbar-width: thin; scrollbar-color: #4A4A68 #13131F; }
+.qd .qd-tablebox::-webkit-scrollbar { height: 10px; }
+.qd .qd-tablebox::-webkit-scrollbar-thumb { background: #4A4A68; border-radius: 5px; }
+.qd .t th, .qd .t td { padding: 6px 10px; text-align: left; border-bottom: 1px solid #23233A; font-size: 14px; vertical-align: middle; }
+.qd .t thead th { padding: 14px 10px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #A3A3BD; font-weight: 600; }
 .qd .t tbody tr:last-child th, .qd .t tbody tr:last-child td { border-bottom: none; }
 .qd .qd-sleeve { font-weight: 600; }
 .qd .qd-sub { font-size: 12px; font-weight: 400; }
-.qd .c { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; }
+.qd .c { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 44px; margin: 0; }
+.qd .c > span { font-size: 13px; line-height: 1.35; flex: 1 1 0; min-width: 44px; }
 .qd .tg { width: 52px; height: 44px; background: none; border: 0; padding: 8px 2px; cursor: pointer; flex: none; }
 .qd .tg i { display: block; position: relative; width: 48px; height: 28px; border-radius: 14px; background: #1B1B2B; border: 1px solid #4A4A68; }
 .qd .tg i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #A3A3BD; }

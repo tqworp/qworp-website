@@ -118,7 +118,7 @@ describe("signed in", () => {
     const css = await Promise.all([...html.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map(async (m) => (await get(m[1])).text()));
     const all = css.join("\n").replace(/\s+/g, "");
     expect(all).toMatch(/body:has\(\.qd\)header:not\(\.qd-header\)(,body:has\(\.qd\)footer)?\{display:none/);
-    expect(all).toContain(".qd.tg.oni{background:#a78bfa"); expect(all).toContain("min-width:900px");
+    expect(all).toContain(".qd.tg.oni{background:#a78bfa"); expect(all).toContain("table-layout:fixed"); expect(all).toContain("min-width:1060px"); // PR-167 item 1
     const nf = await (await get("/no-such-page-at-all")).text();               // the public 404 loads no dashboard CSS
     const nfCss = await Promise.all([...nf.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map(async (m) => (await get(m[1])).text()));
     expect(nfCss.join("\n")).not.toContain("body:has(.qd)");
