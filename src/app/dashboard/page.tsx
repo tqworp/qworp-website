@@ -156,7 +156,6 @@ function NextWeekend({ a, sleeve, title, k, disabled }: { a: string; sleeve: str
 function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string | null }) {
   const accts = g.accounts.filter((a) => a.status === "open");
   const all = !!g.features?.includes("all");
-  const colW = `${Math.floor(76 / Math.max(1, accts.length))}%`;
   return (
     <>
     {all ? (
@@ -169,8 +168,8 @@ function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string 
       <table className="t">
         <thead>
           <tr>
-            <th scope="col" style={{ width: "24%" }}>Sleeve</th>
-            {accts.map((a) => <th key={a.label} scope="col" style={{ width: colW }}>{a.label}</th>)}
+            <th scope="col" style={{ width: 148 }}>Sleeve</th>
+            {accts.map((a) => <th key={a.label} scope="col">{a.label}</th>)}
           </tr>
         </thead>
         <tbody>

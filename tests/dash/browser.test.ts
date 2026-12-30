@@ -24,6 +24,7 @@ const ENV = {
   DASH_B2_APP_KEY: "FAKE-B2-APP-KEY-e2e", DASH_PANEL_B2_KEY_ID: "FAKEPANELWRITE02", DASH_PANEL_B2_APP_KEY: "FAKE-PANEL-WRITE-e2e",
 };
 let gridAt = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+let gridNow: object = panelGrid;
 let srv: ChildProcess, b2: http.Server, chrome: ChildProcess, profile = "";
 const seenOrigins: string[] = [];
 
@@ -60,7 +61,7 @@ beforeAll(async () => {
       res.end(JSON.stringify({ ...fixture, generated_at: new Date().toISOString() }));
     } else if (req.url === "/fake-bucket-name/ops/dashboard/panel/grid.json" && auth.startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ...panelGrid, at: gridAt() }));
+      res.end(JSON.stringify({ ...gridNow, at: gridAt() }));
     } else { res.writeHead(404); res.end(); }
   }).listen(B2PORT);
   srv = spawn("npx", ["next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { env: { ...process.env, ...ENV } });
@@ -154,6 +155,25 @@ describe.skipIf(!HAVE_CHROME)("in a real browser (headless Chrome)", () => {
     const r = await fetch(`http://127.0.0.1:${PORT}/dashboard`, { headers: { cookie: `__Host-qd_session=${await issue(SECRET, t - 60, t - 30)}` } });
     expect(r.status).toBe(200);
     expect(r.headers.get("referrer-policy")).toBe("same-origin");
+  });
+
+  it("PR-167 item 1: with seven accounts the last one's switches are inside the table's box at 1280 px (A5 was cut off)", async () => {
+    const seven = ["A_long", "B_short", "C_core", "A1", "A3", "A4", "A5"];
+    gridNow = { ...panelGrid, features: ["cancel", "all", "size", "weekend"],
+      accounts: seven.map((label) => ({ label, status: "open", founder: !/^A\d/.test(label) })),
+      cells: Object.fromEntries(seven.map((l) => [l, { ...panelGrid.cells.A3, core_mirror: { state: "off", switchable: true, size: 1 } }])) };
+    try {
+      const { call, evalJs } = await page(cdp);
+      await signedIn(call);
+      await call("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await call("Page.navigate", { url: `${BASE}/dashboard` });
+      await until(() => evalJs(`document.querySelectorAll('.t thead th').length`), (v) => v === 8);
+      const m = await evalJs(`(() => { const b = document.querySelector('.qd-tablebox').getBoundingClientRect();
+        const t = [...document.querySelectorAll('.t tbody td:last-child button.tg')].map((x) => x.getBoundingClientRect());
+        return { box: b.right, n: t.length, right: Math.max(...t.map((x) => x.right)) }; })()`) as { box: number; n: number; right: number };
+      expect(m.n).toBeGreaterThan(0);
+      expect(m.right).toBeLessThanOrEqual(m.box);
+    } finally { gridNow = panelGrid; }
   });
 
   it("with the VM's grid stale, the toggles render disabled with the reason, so a press cannot post", async () => {
