@@ -45,6 +45,31 @@ body:has(.qd) { margin: 0; background: #0B0B14; }
 .qd .qd-allbtn:hover:not(:disabled) { background: #1B1B2B; }
 .qd .qd-allbtn:disabled { opacity: 0.45; cursor: default; }
 .qd .qd-size { height: 28px; margin: 0; padding: 0 4px; border-radius: 6px; border: 1px solid #4A4A68; background: #12121E; color: #F2F1F7; font: inherit; font-size: 12px; }
+/* PR-167: names with their codes, the pending list, a list's lines */
+.qd .qd-name { display: block; overflow-wrap: anywhere; }
+.qd .t thead .qd-name { text-transform: none; letter-spacing: 0; font-size: 14px; color: #F2F1F7; }
+.qd .qd-code { font-size: 11px; font-weight: 500; letter-spacing: 0.4px; text-transform: none; color: #A3A3BD; }
+.qd .qd-card-label .qd-code { margin-left: 8px; font-family: var(--font-inter), Inter, Arial, sans-serif; }
+.qd .qd-pend { position: sticky; bottom: 12px; z-index: 3; margin-top: 16px; background: #1F1A10; border: 1px solid #5C4A1E; border-radius: 12px; padding: 14px 20px; }
+.qd .qd-pend-head { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
+.qd .qd-pend-head .m, .qd .qd-pend-go .m { font-size: 13px; }
+.qd .qd-pend ul { list-style: none; margin: 10px 0; padding: 0; max-height: 24vh; overflow-y: auto; }
+.qd .qd-pend li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 6px 0; border-top: 1px solid #3A3018; font-size: 14px; }
+.qd .qd-pend-what { flex: 1 1 260px; }
+.qd .qd-pend-ch { flex: 0 1 240px; }
+.qd .qd-pend-act { display: flex; gap: 16px; }
+.qd .qd-pend-act form { margin: 0; }
+.qd .qd-link { background: none; border: 0; padding: 8px 0; color: #C4B5FD; font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
+.qd .qd-pend-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0; }
+.qd .qd-apply { height: 44px; padding: 0 22px; border-radius: 8px; border: 0; background: #A78BFA; color: #0B0B14; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.qd .qd-apply:hover { background: #C4B5FD; }
+.qd .qd-apply:disabled { opacity: .45; cursor: not-allowed; }
+.qd .qd-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; line-height: 1.6; color: #F2F1F7; }
+.qd .qd-names { margin-top: 16px; font-size: 14px; }
+.qd .qd-names summary { cursor: pointer; color: #C4B5FD; padding: 8px 0; }
+.qd .qd-names form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 0; }
+.qd .qd-names label { display: flex; flex-direction: column; gap: 4px; }
+.qd .qd-names input { height: 36px; width: 200px; padding: 0 10px; border-radius: 8px; border: 1px solid #4A4A68; background: #12121E; color: #F2F1F7; font: inherit; font-size: 14px; }
 .qd .qd-last { margin: 24px 0 0; font-size: 14px; line-height: 1.5; }
 .qd .qd-h2 { font-family: var(--font-grotesk), "Space Grotesk", Arial, sans-serif; font-size: 24px; font-weight: 600; margin: 48px 0 6px; }
 .qd .qd-h2-acc { margin-bottom: 20px; }

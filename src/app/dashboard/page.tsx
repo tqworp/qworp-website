@@ -8,12 +8,12 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dashConfig, SESSION_COOKIE, STALE_SECONDS } from "@/lib/dash/config";
 import { verify } from "@/lib/dash/session";
-import { allItems, allSizeable, GRID_KEY, LASTREQ_COOKIE, readJson, RESULT_PREFIX, SIZES, sizeable, sizesFor, UUID4, weekendable, type Grid, type Result,
-  type Weekend } from "@/lib/dash/panel";
+import { both, GRID_KEY, LASTREQ_COOKIE, nameOf, readJson, RESULT_PREFIX, UUID4, type Grid, type ListItem, type Result } from "@/lib/dash/panel";
 import { readSnapshot, type Snapshot } from "@/lib/dash/snapshot";
 import {
-  cards, cellUi, dayMonth, signedPct, signedUsd, SLEEVE_SUB, stamp, tiles, tone, usd, waitingOf, type Waiting,
+  cards, dayMonth, signedPct, signedUsd, stamp, tiles, tone, usd, waitingOf, type Waiting,
 } from "@/lib/dash/view";
+import { Controls } from "./controls";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Vyuh", robots: { index: false, follow: false, nocache: true } };
@@ -43,19 +43,44 @@ async function load(): Promise<View> {
 const age = (iso: string | undefined, now: number) => (iso ? now - Math.floor(Date.parse(iso) / 1000) : null);
 const sleeveTitle = (g: Grid, key?: string) => g.sleeves.find((s) => s.key === key)?.title ?? key ?? "";
 
+// PR-167: a list of changes as the VM judged it (before the yes) or left it (after): where each goes from and to.
+function ListLines({ items, grid }: { items: ListItem[]; grid: Grid | null }) {
+  const mark = (i: ListItem) => i.result
+    ? { done: ["pos", "Done"], failed: ["neg", "Failed"], check: ["neg", "Check"], "not run": ["neg", "Not run"], running: ["neg", "Not confirmed"] }[i.result] ?? ["m", i.result]
+    : i.status === "refused" ? ["neg", "Refused"] : i.status === "same" ? ["m", "Already so"] : i.status === "pass" ? ["w", "Ready"] : ["m", ""];
+  return (
+    <ul className="qd-list">
+      {items.map((i) => {
+        const [cls, word] = mark(i);
+        return (
+          <li key={`${i.account}:${i.sleeve}:${i.weekend ?? ""}`}>
+            <span className={cls}>{word}</span> <b>{both(grid, i.account)}</b> · {grid ? sleeveTitle(grid, i.sleeve) : i.sleeve}
+            {i.weekend ? `, Fri ${dayMonth(i.weekend)}` : ""}{i.was ? <>: {i.was} → {i.to}</> : null}
+            {i.worst != null && !i.result ? <span className="m"> · worst case after it {usd(i.worst, false)}{i.equity ? ` (${Math.round((i.worst / i.equity) * 100)}% of equity)` : ""}</span> : null}
+            {i.error || (i.status !== "pass" && i.why) ? <span className="m"> · {i.error || i.why}</span> : null}
+            {i.fits ? <span className="m"> · largest size that passes: {i.fits}x</span> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Banner({ w, grid, now }: { w: Waiting; grid: Grid | null; now: number }) {
   const isAll = w.account === "all"; // PR-160 go note 8: one request naming several switches
   const z = w.size != null ? ` ${w.size}x` : ""; // round 2: the size the yes must name
   const wk = !isAll && w.weekend ? ` ${w.weekend}` : ""; // go note 9 s1: the gold weekend the yes must name
-  const what = (isAll ? `All · ${w.sleeve} → ${w.on ? "On" : "Off"}`
-    : w.account ? `${w.account} · ${grid ? sleeveTitle(grid, w.sleeve) : w.sleeve} → ${w.on ? "On" : "Off"}` : "Request filed")
+  const what = w.batch ? `Your list of changes${w.kind === "yes" ? `: ${w.n} ready` : ""}` : (isAll ? `All · ${w.sleeve} → ${w.on ? "On" : "Off"}`
+    : w.account ? `${both(grid, w.account)} · ${grid ? sleeveTitle(grid, w.sleeve) : w.sleeve} → ${w.on ? "On" : "Off"}` : "Request filed")
     + (wk ? `, weekend of Fri ${dayMonth(w.weekend!)}` : "") + (z ? ` at${z}` : "");
   let text: string;
   if (w.kind === "yes") {
     const left = Math.max(0, Math.ceil((Date.parse(w.expiresAt!) / 1000 - now) / 60));
-    const yes = (isAll ? `yes ${w.code} all ${w.n} ${w.on ? "on" : "off"}` : `yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}${wk}`) + z;
-    text = `Reply on Telegram to the panel bot: ${yes}. ` +
+    const yes = w.batch ? `yes ${w.code} batch ${w.n}` : (isAll ? `yes ${w.code} all ${w.n} ${w.on ? "on" : "off"}` : `yes ${w.code} ${w.account} ${w.sleeve} ${w.on ? "on" : "off"}${wk}`) + z;
+    text = `Reply on Telegram to the panel bot: ${yes}.${w.batch ? " Reply no to drop the list." : ""} ` +
       `This request expires at ${w.expiresAt!.slice(11, 16)} UTC (in ${left} ${left === 1 ? "minute" : "minutes"}).`;
+  } else if (w.kind === "held") {
+    text = `It arrived inside a window no change is applied in (${w.why?.replace(/^held until the window /, "").replace(/ ends$/, "")}). It is checked and sent to you when that ends.`;
   } else if (w.kind === "guard") {
     text = `Approved. It runs when the guard window ends (${w.why?.replace(/^approved; /, "")}).`;
   } else {
@@ -67,6 +92,7 @@ function Banner({ w, grid, now }: { w: Waiting; grid: Grid | null; now: number }
       <div className="qd-banner-text">
         <div className="qd-banner-what">{what}</div>
         <div className="qd-banner-sub">{text}</div>
+        {w.batch && w.items?.some((i) => i.status) ? <ListLines items={w.items} grid={grid} /> : null}
       </div>
       {canCancel ? (
         <form method="post" action="/api/panel/cancel">
@@ -78,165 +104,28 @@ function Banner({ w, grid, now }: { w: Waiting; grid: Grid | null; now: number }
   );
 }
 
-function LastDone({ last }: { last: Result }) {
+function LastDone({ last, grid }: { last: Result; grid: Grid | null }) {
+  if (last.batch)
+    return (
+      <div className="qd-last m">
+        Last list of changes: {last.status === "stopped" ? "not all of it was done" : last.status}{last.why && !last.items?.length ? ` (${last.why})` : ""} · {stamp(last.at)}
+        {last.items?.length ? <ListLines items={last.items} grid={grid} /> : null}
+      </div>
+    );
   return (
     <p className="qd-last m">
       {/* PR-160 go note 2 Part A: a request refused before it is read (e.g. at the token check) carries no account or
           sleeve; say so instead of showing "undefined undefined off". */}
-      Last request: {last.account && last.sleeve ? `${last.account} ${last.sleeve} ${last.on ? "on" : "off"}` : "your switch"},{" "}
+      Last request: {last.account && last.sleeve ? `${both(grid, last.account)} ${last.sleeve} ${last.on ? "on" : "off"}` : "your switch"},{" "}
       {last.status}
       {last.why ? ` (${last.why})` : ""} · {stamp(last.at)}
     </p>
   );
 }
 
-// PR-160 go note 8: "All on" / "All off" for one account or every open account. Shown only while the VM's grid
-// advertises "all"; each press names the cells not already in that state, and the VM asks one Telegram yes for them all.
-function AllForms({ g, scope, w, blocked, label }: { g: Grid; scope: string; w: Waiting | null; blocked: string | null; label: string }) {
-  return (
-    <div className="qd-all">
-      {(["on", "off"] as const).map((d) => {
-        const its = allItems(g, scope, d === "on");
-        const n = its.length;
-        const off = !!w || !!blocked || n === 0;
-        // go note 11 item 4a: "All on" may carry one size for its sized sleeves; the default "as set" sends none, so the
-        // request, nonce and yes stay byte for byte as before unless a size is picked
-        const sel = d === "on" && !off && allSizeable(g, its) ? (
-          <select name="size" className="qd-size" defaultValue=""
-            aria-label={`Size for the sized sleeves turned on for ${label}`} title="Size for the sized sleeves: a share of the $1,000 cap">
-            <option value="">as set</option>
-            {SIZES.map((x) => <option key={x} value={String(x)}>{x}x</option>)}
-          </select>
-        ) : null;
-        const why = w ? "Another request is waiting" : blocked ? blocked : n === 0 ? `Nothing to switch ${d}` : `${n} switch${n === 1 ? "" : "es"}, one Telegram yes`;
-        return (
-          <form key={d} method="post" action="/api/panel/switch-all">
-            <input type="hidden" name="scope" value={scope} />
-            <input type="hidden" name="on" value={d} />
-            {sel}
-            <button type="submit" className="qd-allbtn" disabled={off} title={why}
-              aria-label={`Turn every switchable sleeve ${d} for ${label}${off ? ` (${why})` : ""}`}>All {d}{n ? ` (${n})` : ""}</button>
-          </form>
-        );
-      })}
-    </div>
-  );
-}
-
-// PR-160 go note 9 s1: what one gold weekend is -- the Friday, the expiry the ladder sells and whether Delta lists it.
-function WeekendLine({ k, lead }: { k: Weekend; lead: string }) {
-  const listed = k.listed === true ? "listed" : k.listed === false ? "not listed yet" : "listing unknown";
-  return (
-    <div className="m qd-sub" title={k.text || undefined}>
-      {lead} Fri {dayMonth(k.friday)} only · expiry {k.expiry_code ?? "—"} {listed}
-      {k.lots?.atm_per_side != null ? ` · ATM ${k.lots.atm_per_side}+${k.lots.atm_per_side} lots` : ""}
-    </div>
-  );
-}
-
-function NextWeekend({ a, sleeve, title, k, disabled }: { a: string; sleeve: string; title: string; k: Weekend; disabled: boolean }) {
-  const on = !!k.armed;
-  const knob = (
-    <button type={disabled ? "button" : "submit"} className={`tg${on ? " on" : ""}`} aria-pressed={on} disabled={disabled}
-      aria-label={`${on ? "Cancel" : "Arm"} ${title.toLowerCase()} for ${a}, weekend of Friday ${dayMonth(k.friday)}`}
-      title={k.text || undefined}><i /></button>
-  );
-  const lab = <span className={on ? "" : "m"}>Next: Fri {dayMonth(k.friday)}{on ? " (armed)" : ""}</span>;
-  return disabled ? <div className="c">{knob}{lab}</div> : (
-    <form method="post" action="/api/panel/switch" className="c">
-      <input type="hidden" name="account" value={a} />
-      <input type="hidden" name="sleeve" value={sleeve} />
-      <input type="hidden" name="on" value={on ? "off" : "on"} />
-      <input type="hidden" name="weekend" value={k.friday} />
-      {knob}{lab}
-    </form>
-  );
-}
-
-function Grid_({ g, w, blocked }: { g: Grid; w: Waiting | null; blocked: string | null }) {
-  const accts = g.accounts.filter((a) => a.status === "open");
-  const all = !!g.features?.includes("all");
-  return (
-    <>
-    {all ? (
-      <div className="qd-allrow">
-        <span className="m">All accounts</span>
-        <AllForms g={g} scope="*" w={w} blocked={blocked} label="every account" />
-      </div>
-    ) : null}
-    <div className="qd-tablebox">
-      <table className="t">
-        <thead>
-          <tr>
-            <th scope="col" style={{ width: 148 }}>Sleeve</th>
-            {accts.map((a) => <th key={a.label} scope="col">{a.label}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {g.sleeves.map((s) => (
-            <tr key={s.key}>
-              <th scope="row">
-                <div className="qd-sleeve">{s.title}</div>
-                {SLEEVE_SUB[s.key] ? <div className="m qd-sub">{SLEEVE_SUB[s.key]}</div> : null}
-              </th>
-              {accts.map((a) => {
-                const u = cellUi(s, g.cells[a.label]?.[s.key], a, w, blocked);
-                if (u.kind === "text") return <td key={a.label}><span className="m">{u.label}</span></td>;
-                const aria = `${a.label} ${s.title.toLowerCase()}, ${u.label.toLowerCase()}`;
-                const knob = (
-                  <button type={u.disabled ? "button" : "submit"} className={`tg${u.on ? " on" : ""}${u.wait ? " wait" : ""}`}
-                    aria-pressed={u.on} aria-label={u.disabled ? aria : `Turn ${s.title.toLowerCase()} ${u.next} for ${a.label}`}
-                    disabled={u.disabled} title={u.hint || undefined}><i /></button>
-                );
-                const lab = <span className={u.wait ? "w" : u.on ? "" : "m"}>{u.label}</span>;
-                // PR-160 go note 8 round 2: the size beside "on" (0.25x-1x inside the $1,000 cap), only with "size"
-                const cur = g.cells[a.label]?.[s.key]?.size;
-                const sel = !u.disabled && u.next === "on" && sizeable(g, a.label, s.key) ? (
-                  <select name="size" className="qd-size" defaultValue={String(cur ?? 1)}
-                    aria-label={`Size for ${s.title.toLowerCase()} on ${a.label}`} title={s.key === "gold" ? "Size: times $1,000" : "Size: a share of the $1,000 cap"}>
-                    {sizesFor(g, s.key).map((x) => <option key={x} value={String(x)}>{x}x</option>)}
-                  </select>
-                ) : null;
-                // PR-160 go note 9 s1: a per-weekend gold cell names its weekend: the switch arms (or cancels) the coming
-                // weekend only; the weekend after it has its own small switch (an advance arm)
-                const cw = g.cells[a.label]?.[s.key];
-                const wk0 = cw?.weekend && weekendable(g, a.label, s.key, cw.weekend.friday) ? cw.weekend : null;
-                const wk1 = cw?.weekend_next && weekendable(g, a.label, s.key, cw.weekend_next.friday) ? cw.weekend_next : null;
-                return (
-                  <td key={a.label}>
-                    {u.disabled ? <div className="c">{knob}{lab}</div> : (
-                      <form method="post" action="/api/panel/switch" className="c">
-                        <input type="hidden" name="account" value={a.label} />
-                        <input type="hidden" name="sleeve" value={s.key} />
-                        <input type="hidden" name="on" value={u.next} />
-                        {wk0 ? <input type="hidden" name="weekend" value={wk0.friday} /> : null}
-                        {knob}{sel}{lab}
-                      </form>
-                    )}
-                    {wk0 ? <WeekendLine k={wk0} lead="Arms" /> : null}
-                    {wk1 ? <NextWeekend a={a.label} sleeve={s.key} title={s.title} k={wk1} disabled={u.disabled} /> : null}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-        {all ? (
-          <tfoot>
-            <tr>
-              <th scope="row"><div className="qd-sleeve">All sleeves</div></th>
-              {accts.map((a) => <td key={a.label}><AllForms g={g} scope={a.label} w={w} blocked={blocked} label={a.label} /></td>)}
-            </tr>
-          </tfoot>
-        ) : null}
-      </table>
-    </div>
-    </>
-  );
-}
-
-export default async function Dashboard() {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const v = await load();
+  const sent = (await searchParams).names === "sent";
   if (v.kind === "none") notFound();
   const { snap, grid, last, lastId, now } = v;
   const w = waitingOf(lastId, last);
@@ -272,13 +161,16 @@ export default async function Dashboard() {
         </div>
       </div>
 
-      {w ? <Banner w={w} grid={grid} now={now} /> : last ? <LastDone last={last} /> : null}
+      {w ? <Banner w={w} grid={grid} now={now} /> : last ? <LastDone last={last} grid={grid} /> : null}
 
       <h2 id="controls" className="qd-h2">Sleeve controls</h2>
       <p className="m qd-lede">
-        Switch a sleeve on or off for an account. Each change needs your Telegram yes and takes effect at the sleeve&apos;s next cycle.
+        {grid?.features?.includes("batch")
+          ? "Set any switches and sizes, then press Apply once. The changes are checked together and need one Telegram yes. Each takes effect at its sleeve's next cycle."
+          : "Switch a sleeve on or off for an account. Each change needs your Telegram yes and takes effect at the sleeve's next cycle."}
       </p>
-      {grid ? <Grid_ g={grid} w={w} blocked={gridAge == null || gridAge > GRID_STALE_SECONDS
+      {sent ? <p className="qd-lede w" role="status">The names were sent. They show here within about a minute; a name that cannot be used is told on Telegram.</p> : null}
+      {grid ? <Controls g={grid} w={w} lastId={lastId} blocked={gridAge == null || gridAge > GRID_STALE_SECONDS
         ? `The VM has not reported for ${gridAge == null ? "an unknown time" : `${Math.round(gridAge / 60)} min`}; switches wait until it does` : null} /> : null}
 
       <h2 id="accounts" className="qd-h2 qd-h2-acc">Accounts</h2>
@@ -286,7 +178,7 @@ export default async function Dashboard() {
         {cards(snap, grid).map((c) => (
           <section key={c.label} className="qd-card">
             <div className="qd-card-head">
-              <div className="qd-card-label">{c.label}</div>
+              <div className="qd-card-label">{nameOf(grid, c.label) ?? c.label}{nameOf(grid, c.label) ? <span className="qd-code">{c.label}</span> : null}</div>
               {c.since ? <div className="m qd-small">since {dayMonth(c.since)}</div> : null}
             </div>
             <div className="qd-card-eq num">{usd(c.equity)}</div>
