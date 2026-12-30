@@ -85,13 +85,17 @@ export function tiles(snap: Snapshot | null, grid: Grid | null, w: Waiting | nul
 }
 
 export type CardRow = { name: string; value: number };
-export type Card = { label: string; since: string | null; equity: number | null; ret: number | null;
+export type Card = { label: string; since: string | null; equity: number | null; ret: number | null; gain: number | null;
   twr: { from: string; value: number } | null; rows: CardRow[] | null };
 
 const rowsOf = (s: Sleeves | FillSleeves | null | undefined): CardRow[] | null => {
   if (!s || !s.rows.length) return null;
   return "from" in s ? s.rows.map((r) => ({ name: r.name, value: r.net })) : s.rows.map((r) => ({ name: r.name, value: r.realised }));
 };
+
+/** Dollars made or lost since the account's start: what its wallet booked after fees, plus what is open now. Deposits,
+ *  withdrawals and transfers are never in it. This is the numerator of "since start". */
+const gainOf = (a: Account) => (a.equity == null || a.wallet_balance == null ? null : a.realised_pnl + a.equity - a.wallet_balance);
 
 /** Account cards: every account in the grid (key store order), then any the snapshot has that the grid lacks. */
 export function cards(snap: Snapshot | null, grid: Grid | null): Card[] {
@@ -100,39 +104,47 @@ export function cards(snap: Snapshot | null, grid: Grid | null): Card[] {
   for (const a of snap?.accounts ?? []) if (!labels.includes(a.label)) labels.push(a.label);
   return labels.map((label) => {
     const a = by.get(label);
-    if (!a) return { label, since: null, equity: grid?.venue?.[label]?.equity ?? null, ret: null, twr: null, rows: null };
-    return { label, since: a.history_from, equity: a.equity, ret: a.return_since_start,
+    if (!a) return { label, since: null, equity: grid?.venue?.[label]?.equity ?? null, ret: null, gain: null, twr: null, rows: null };
+    return { label, since: a.history_from, equity: a.equity, ret: a.return_since_start, gain: gainOf(a),
       twr: a.twr ? { from: a.twr.from, value: a.twr.value } : null,
       rows: rowsOf(a.sleeves)?.filter((r) => Math.abs(r.value) >= 0.005) ?? null };
   });
 }
 
 // ---------------------------------------------------------------------- PR-167 item 4: one table in place of the cards
-// Column, and the sleeve names of the results pass it adds up. A name in no column goes to "Other", so every row and the
-// total row add up to the account's whole sleeve result.
+// Column, and the sleeve names of the results pass it adds up. A name in no column goes to "Other", with what the pass could
+// give to no sleeve, so every row and the total row add up to the account's own dollar result.
 const SLEEVE_COLS: [string, string[]][] = [
   ["Daily straddle", ["Daily straddle"]], ["Hand trades", ["Hand trades"]], ["Hand copy", ["Hand copy", "Hand mirror"]],
   ["CORE", ["CORE", "CORE copy", "CORE mirror"]], ["Gold", ["Gold", "Gold ladder", "Gold Friday"]], ["Weekly sale", ["Weekly fly"]],
   ["S-H / LIST", ["PR-15"]], ["LTF", ["SLEEVE_LTF"]], ["RSI", ["RSI", "RSI rule"]], ["NFI", ["NFI"]], ["Carry", ["PR-150 carry"]],
   ["Judge's run", ["PR-146 Judge"]], ["Fly unit", ["PR-148 fly"]], ["Pairs", ["PR-144"]],
 ];
+const ALWAYS = new Set(["RSI"]); // go note 1 item 2: its own column before its first result
+export const UNMATCHED = "Not matched to a sleeve";
 export type TableRow = { label: string; equity: number | null; since: string | null; ret: number | null; ref: { from: string; value: number } | null;
-  by: Record<string, number>; other: string[] };
+  gain: number | null; by: Record<string, number>; other: CardRow[] };
 export type AccountTable = { sleeves: string[]; rows: TableRow[]; total: TableRow };
+export const bothOf = (names: Record<string, string>, label: string) => (names[label] ? `${names[label]} (${label})` : label);
 
 export function accountTable(snap: Snapshot | null, grid: Grid | null): AccountTable {
-  const rows = cards(snap, grid).map((c): TableRow => {
-    const by: Record<string, number> = {}, other: string[] = [];
-    for (const r of c.rows ?? []) {
+  const rows = cards(snap, grid).filter((c) => c.equity != null || c.rows?.length).map((c): TableRow => { // no figures: no row
+    const by: Record<string, number> = {}, other: CardRow[] = [];
+    const add = (r: CardRow) => {
       const col = SLEEVE_COLS.find(([, names]) => names.includes(r.name))?.[0] ?? "Other";
       by[col] = (by[col] ?? 0) + r.value;
-      if (col === "Other") other.push(`${r.name} ${signedUsd(r.value)}`);
-    }
-    return { label: c.label, equity: c.equity, since: c.since, ret: c.ret, ref: c.twr, by, other };
+      if (col === "Other") other.push(r);
+    };
+    (c.rows ?? []).forEach(add);
+    const rest = c.gain == null || !c.rows ? 0 : c.gain - c.rows.reduce((t, r) => t + r.value, 0);
+    if (Math.abs(rest) >= 0.005) add({ name: UNMATCHED, value: rest });
+    return { label: c.label, equity: c.equity, since: c.since, ret: c.ret, ref: c.twr, gain: c.gain, by, other };
   });
-  const sleeves = [...SLEEVE_COLS.map(([c]) => c), "Other"].filter((c) => rows.some((r) => r.by[c] != null));
-  const sum: Record<string, number> = {};
-  for (const c of sleeves) sum[c] = rows.reduce((t, r) => t + (r.by[c] ?? 0), 0);
+  const sleeves = [...SLEEVE_COLS.map(([c]) => c), "Other"].filter((c) => ALWAYS.has(c) || rows.some((r) => r.by[c] != null));
+  const sum: Record<string, number> = {}, others = new Map<string, number>();
+  for (const c of sleeves) if (rows.some((r) => r.by[c] != null)) sum[c] = rows.reduce((t, r) => t + (r.by[c] ?? 0), 0);
+  for (const r of rows) for (const o of r.other) others.set(o.name, (others.get(o.name) ?? 0) + o.value);
   return { sleeves, rows, total: { label: "All accounts", equity: snap?.total.equity ?? null, since: snap?.total.history_from ?? null,
-    ret: snap?.total.return_since_start ?? null, ref: null, by: sum, other: [] } };
+    ret: snap?.total.return_since_start ?? null, ref: null, gain: rows.some((r) => r.gain != null) ? rows.reduce((t, r) => t + (r.gain ?? 0), 0) : null,
+    by: sum, other: [...others].map(([name, value]) => ({ name, value })) } };
 }

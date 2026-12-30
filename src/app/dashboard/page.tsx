@@ -176,7 +176,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <h2 id="accounts" className="qd-h2 qd-h2-acc">Accounts</h2>
       <AccountsTable t={accountTable(snap, grid)} names={grid?.names ?? {}} />
-      <p className="m qd-foot">Sleeve figures are net of each sleeve&apos;s own fees and funding, with open positions at the current mark. Anything without a column of its own is under Other.</p>
+      <p className="m qd-foot">Sleeve figures are net of each sleeve&apos;s own fees and funding, with open positions at the current mark. Anything without a column of its own is under Other: point at it to see what it holds.
+        {" "}Total is what the account made or lost in dollars since its start, without deposits and withdrawals. The percentage beside All accounts is that sum divided by the average money in the accounts over the whole time.</p>
     </div>
   );
 }
